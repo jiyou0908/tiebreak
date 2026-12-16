@@ -144,3 +144,24 @@ def test_latest_conversation_reused_only_for_same_folder(tmp_path):
     s3, _ = make_server(tmp_path, b, ad)
     assert s3.app.orch.conv.id != first and s3.app.orch.conv.cwd == b
     s3.server_close()
+
+
+def test_events_carry_seq_matching_state(srv):
+    req(srv, "POST", "/api/send", {"text": "q", "mode": "both", "answerer": None})
+    wait_idle(srv)
+    st = json.loads(req(srv, "GET", "/api/state").body)
+    assert st["seq"] > 0
+
+
+def test_page_has_content_security_policy(srv):
+    r = req(srv, "GET", "/", token=None)
+    csp = r.getheader("Content-Security-Policy") or ""
+    assert r.status in (200, 404) and "default-src 'self'" in csp and "script-src 'self'" in csp
+
+
+def test_broken_conversation_folder_is_skipped(tmp_path):
+    (tmp_path / "conversations" / "20990101-000000").mkdir(parents=True)
+    (tmp_path / "conversations" / "20990101-000000" / "transcript.jsonl").write_text("", encoding="utf-8")
+    server, _ = make_server(tmp_path, tmp_path, {"claude": FakeAdapter("claude"), "gemini": FakeAdapter("gemini")})
+    assert server.app.orch.conv.id != "20990101-000000"
+    server.server_close()

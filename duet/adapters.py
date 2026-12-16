@@ -16,7 +16,8 @@ from .settings import Settings
 
 ANSWER_TOOLS = "Read,Grep,Glob,WebSearch,WebFetch"
 READ_TOOLS = "Read,Grep,Glob"
-AGY_DENY = ["write_file(*)", "run_command(*)", "command(*)", "browser(*)"]
+# agy 권한 범주: write_file, command, unsandboxed(셸), url, mcp — 쓰기와 실행 범주를 모두 막는다 (cli-findings Q6)
+AGY_DENY = ["write_file(*)", "command(*)", "unsandboxed(*)", "run_command(*)", "browser(*)"]
 
 
 class ModelAdapter(Protocol):
@@ -54,7 +55,11 @@ class ClaudeAdapter(_Base):
                "--tools", ANSWER_TOOLS if role == "answer" else READ_TOOLS,
                "--model", s.claude_model, "--effort", s.claude_effort]
         if role == "answer":
-            cmd += ["--mcp-config", str(self.mcp_config_file())]
+            mcp = self.mcp_config_file()
+            servers = json.loads(mcp.read_text(encoding="utf-8"))["mcpServers"]
+            # -p 모드는 허락을 물을 수 없어 웹 검색·MCP를 자동 거부하므로 미리 허용한다
+            allowed = ["WebSearch", "WebFetch"] + [f"mcp__{k}" for k in servers]
+            cmd += ["--mcp-config", str(mcp), "--allowedTools", ",".join(allowed)]
         if session_id:
             cmd += ["--resume", session_id]
         return cmd

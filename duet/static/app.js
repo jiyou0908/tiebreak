@@ -5,6 +5,7 @@ const NAMES = { claude: "Claude", gemini: "Gemini" };
 const ROLE_KO = { answer: "답변", review: "검토", rebut: "반론" };
 const RESEARCH = { claude: ["plugin:research-desk:reference-lookup-hosted"], gemini: ["arxiv", "pubmed", "semantic-scholar"] };
 let busy = false, lastMode = null, settings = {};
+let seq = 0, ready = false, buffer = [], shown = new Set();
 
 async function api(path, body) {
   const opt = { headers: { "X-Duet-Token": TOKEN } };
@@ -16,7 +17,10 @@ async function api(path, body) {
 }
 
 // 모델 출력은 반드시 이 함수만 거쳐 innerHTML에 들어간다 (spec 10)
-const md = (text) => DOMPurify.sanitize(marked.parse(text || ""));
+// id/name/style과 입력 요소를 빼서, 모델 출력이 화면의 입력창이나 버튼을 흉내 내거나 가리지 못하게 한다
+const PURIFY = { SANITIZE_NAMED_PROPS: true, FORBID_ATTR: ["id", "name", "style"],
+  FORBID_TAGS: ["style", "form", "input", "textarea", "select", "button", "dialog", "option"] };
+const md = (text) => DOMPurify.sanitize(marked.parse(text || ""), PURIFY);
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -90,6 +94,12 @@ function handle(ev) {
     return;
   }
   if (ev.type === "end") {
+    if (ev.id && shown.has(ev.id)) {  // 상태를 읽을 때 이미 그린 답이면 진행 중 칸만 치운다
+      live[ev.model]?.remove();
+      delete live[ev.model];
+      return;
+    }
+    if (ev.id) shown.add(ev.id);
     const box = live[ev.model] || bubble(ev.model, ev.role);
     delete live[ev.model];
     fill(box, ev);
@@ -136,6 +146,7 @@ function render(st) {
   setSelect($("claude-effort"), ["low", "medium", "high", "xhigh"], settings.claude_effort);
   setSelect($("gemini-model"), [], settings.gemini_model);
   for (const m of ["claude", "gemini"]) { $("log-" + m).replaceChildren(); delete live[m]; }
+  shown = new Set(st.conversation.utterances.map((u) => u.id));
   for (const u of st.conversation.utterances) {
     if (u.speaker === "user") addUser(u.text);
     else fill(bubble(u.speaker, u.role), u);
@@ -156,12 +167,33 @@ async function loadModels() {
   } catch (e) { /* 모델 목록은 없어도 현재 값으로 동작 */ }
 }
 
-async function refresh() { render(await api("/api/state")); }
+async function refresh() {
+  const st = await api("/api/state");
+  render(st);
+  seq = st.seq;
+}
 
+function onEvent(ev) {
+  if (!ready) return buffer.push(ev);
+  if (ev.seq <= seq) return;  // 상태에 이미 반영된 이벤트
+  seq = ev.seq;
+  handle(ev);
+}
+
+// 이벤트 연결을 먼저 연 뒤 상태를 읽어, 그 사이에 나온 이벤트를 놓치지 않는다
 function connect() {
+  ready = false;
+  buffer = [];
   const es = new EventSource(`/api/events?t=${encodeURIComponent(TOKEN)}`);
-  es.onmessage = (m) => handle(JSON.parse(m.data));
-  es.onerror = () => { es.close(); setTimeout(() => { refresh().catch(() => {}); connect(); }, 3000); };
+  es.onopen = async () => {
+    try {
+      await refresh();
+      ready = true;
+      for (const ev of buffer.splice(0)) onEvent(ev);
+    } catch (e) { es.close(); setTimeout(connect, 3000); }
+  };
+  es.onmessage = (m) => onEvent(JSON.parse(m.data));
+  es.onerror = () => { es.close(); setTimeout(connect, 3000); };
 }
 
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
@@ -194,7 +226,11 @@ $("claude-effort").onchange = () => saveSettings({ claude_effort: $("claude-effo
 $("gemini-model").onchange = () => saveSettings({ gemini_model: $("gemini-model").value });
 $("conv").onchange = async () => {
   const v = $("conv").value;
-  try { render(await (v === "__new" ? api("/api/new", {}) : api("/api/open", { id: v }))); } catch (e) { alert(e.message); refresh(); }
+  try {
+    const st = await (v === "__new" ? api("/api/new", {}) : api("/api/open", { id: v }));
+    render(st);
+    seq = Math.max(seq, st.seq);
+  } catch (e) { alert(e.message); refresh(); }
 };
 $("export").onclick = async () => {
   const text = await api("/api/export");
@@ -240,4 +276,5 @@ $("conn-save").onclick = async () => {
   $("conn").close();
 };
 
-refresh().then(connect).catch((e) => { document.body.prepend(el("p", "err", `서버 연결 실패: ${e.message} — 터미널에 출력된 주소로 다시 여세요.`)); });
+if (!TOKEN) document.body.prepend(el("p", "err", "주소에 접속 토큰이 없습니다 — 터미널에 출력된 주소로 다시 여세요."));
+else connect();

@@ -96,3 +96,30 @@ def test_invalid_mode_rejected(tmp_path):
     with pytest.raises(ValueError):
         o.send("x", "single", "gpt")
     assert not o.busy
+
+
+def test_lost_session_restarts_with_full_history(tmp_path):
+    g = FakeAdapter("gemini", [TurnResult("ok", "첫 답", "C1", None),
+                               TurnResult("error", "", None, None, "No conversation found with ID C1"),
+                               TurnResult("ok", "새 답", "C2", None)])
+    o, _, _ = _setup(tmp_path, gemini=g)
+    o.send("첫 질문", "single", "gemini")
+    o.wait(5)
+    o.send("두 번째", "single", "gemini")
+    o.wait(5)
+    retry_msg, _, retry_sid = g.calls[2]
+    assert retry_sid is None and retry_msg.startswith("너는 Gemini다.") and "첫 질문" in retry_msg and "첫 답" in retry_msg
+    assert o.conv.session_ids["gemini"] == "C2" and o.conv.utterances[-2].text == "새 답"
+
+
+def test_save_failure_still_records_answer_and_ends(tmp_path):
+    g = FakeAdapter("gemini", [TurnResult("ok", "답", "C1", None)])
+    o, _, ev = _setup(tmp_path, gemini=g)
+
+    def boom(*a):
+        raise PermissionError("locked")
+    o.conv.set_session = boom
+    o.send("q", "single", "gemini")
+    o.wait(5)
+    assert any(u.speaker == "gemini" and u.text == "답" for u in o.conv.utterances)
+    assert any(e["type"] == "end" and e["model"] == "gemini" for e in ev)

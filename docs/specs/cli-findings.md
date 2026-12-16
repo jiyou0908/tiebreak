@@ -24,3 +24,8 @@
 - Claude: `system/init`(session_id, tools, mcp_servers) → `stream_event`(`content_block_delta` + `text_delta`) … → `assistant`(content에 `tool_use` name) → `rate_limit_event` → `result`(`result`=마지막 메시지 텍스트, `usage`, `is_error`). 도구를 쓰면 `user`(tool_result) 이벤트가 끼어든다.
 - agy: `init`(conversation_id) → `step_update`(`step_type` user_input / agent_response(`text_delta`) / tool(`tool_name`), `state` ACTIVE·DONE·ERROR) → `result`(`status` SUCCESS, `response`, `usage`).
 - 녹화 파일의 사용자명·경로는 `USER`로 바꿨다.
+
+## 최종 검토 후 추가 확인 (2026-12-16)
+- **Claude `-p`는 허락을 물을 수 없어 WebSearch·WebFetch·MCP 호출을 자동 거부한다**(`result.permission_denials`에 기록됨). → 답변 역할에 `--allowedTools WebSearch,WebFetch,mcp__<서버>`를 넣어 해결, 실제 호출 성공 확인. MCP 서버 이름은 `mcp__<서버>__<도구>`로 바뀌므로 duet이 넘기는 설정의 서버 이름을 `[A-Za-z0-9_-]` 외 글자를 `_`로 바꾼 이름으로 쓴다.
+- **Claude `result`는 마지막 메시지의 글만 담는다**(도구 호출 전에 쓴 글이 빠짐, 실제 확인). → 저장하는 답은 흘러온 글 전체(도구 호출 사이에 빈 줄).
+- **agy 권한 범주**(실행 파일 문자열에서 확인): `read_file`, `write_file`, `command`, `unsandboxed`, `url`, `mcp`. `run_workflow`는 `unsandboxed`로 거부됨을 확인. 차단 목록에 `unsandboxed(*)` 추가. 실제 점검에서 `sed_file`·`replace_file_content`·`notebook_edit` 등 편집 도구는 쓸 수 없었고 파일은 바뀌지 않았다.

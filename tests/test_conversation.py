@@ -77,3 +77,22 @@ def test_instruction_variants():
     assert "결론 먼저" not in instruction("gemini", "answer", brief=False)
     assert '"Claude의 2번 주장"' in instruction("gemini", "rebut", brief=True)
     assert intro("gemini").startswith("너는 Gemini다.") and "Claude" in intro("gemini")
+
+
+def test_broken_last_line_does_not_swallow_next_reply(tmp_path):
+    c = Conversation.create(tmp_path, tmp_path)
+    c.add("user", "prompt", "A")
+    with open(c.dir / "transcript.jsonl", "a", encoding="utf-8") as f:
+        f.write('{"id": 2, "speaker": "gem')  # 강제 종료로 반쯤 쓰인 줄
+    d = Conversation.open(tmp_path, c.id)
+    d.add("claude", "answer", "C")
+    assert [u.text for u in Conversation.open(tmp_path, c.id).utterances] == ["A", "C"]
+
+
+def test_full_history_lists_ok_utterances(tmp_path):
+    c = Conversation.create(tmp_path, tmp_path)
+    c.add("user", "prompt", "질문")
+    c.add("gemini", "answer", "답")
+    c.add("claude", "review", "실패", status="error")
+    h = c.full_history()
+    assert "<사용자>\n질문\n</사용자>" in h and "<Gemini 답변>\n답\n</Gemini 답변>" in h and "실패" not in h

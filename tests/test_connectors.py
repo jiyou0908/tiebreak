@@ -32,7 +32,7 @@ def test_config_file_only_enabled_and_usable(tmp_path):
     p = claude_mcp_config_file(["plugin:research-desk:reference-lookup-hosted", "gemini-browser",
                                 "plugin:playwright:playwright", "없는것"], tmp_path, cs, USER_SERVERS)
     servers = json.loads(p.read_text(encoding="utf-8"))["mcpServers"]
-    assert servers == {"plugin:research-desk:reference-lookup-hosted": {"type": "http", "url": "https://research-desk-checker.fly.dev/mcp"},
+    assert servers == {"plugin_research-desk_reference-lookup-hosted": {"type": "http", "url": "https://research-desk-checker.fly.dev/mcp"},
                        "gemini-browser": USER_SERVERS["gemini-browser"]}
 
 

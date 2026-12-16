@@ -26,6 +26,9 @@ STATIC_FILES = {"index.html": "text/html", "app.js": "text/javascript", "style.c
                 "marked.umd.js": "text/javascript", "purify.min.js": "text/javascript"}
 EFFORTS = ["low", "medium", "high", "xhigh"]
 MAX_BODY = 1_000_000
+# 모델 출력에 섞인 태그가 외부로 요청을 보내거나 스크립트를 실행하지 못하게 한다
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 _ID = re.compile(r"^[\w-]+$")
 _MODEL_NAME = re.compile(r"^[\w.:-]+$")
 
@@ -35,10 +38,14 @@ class App:
         self.home, self.cwd, self.adapters = home, cwd, adapters
         self.subscribers: list[queue.Queue] = []
         self.live: dict[str, dict] = {}
+        self.seq = 0  # 이벤트 번호: 화면이 상태를 읽은 뒤 놓친 이벤트만 적용하도록
         self.lock = threading.Lock()
         conv = None
         for c in Conversation.list(home):  # 같은 폴더에서 하던 가장 최근 대화를 이어간다
-            opened = Conversation.open(home, c["id"])
+            try:
+                opened = Conversation.open(home, c["id"])
+            except (OSError, ValueError, KeyError):  # 깨진 대화 폴더 하나가 실행을 막지 않도록
+                continue
             if opened.cwd.resolve() == cwd.resolve():
                 conv = opened
                 break
@@ -57,6 +64,8 @@ class App:
 
     def publish(self, ev: dict) -> None:
         with self.lock:
+            self.seq += 1
+            ev = dict(ev, seq=self.seq)
             if ev["type"] == "start":
                 self.live[ev["model"]] = {"role": ev["role"], "text": ""}
             elif ev["type"] == "delta" and ev["model"] in self.live:
@@ -70,9 +79,9 @@ class App:
     def state(self) -> dict:
         conv = self.orch.conv
         with self.lock:
-            live = json.loads(json.dumps(self.live))
+            live, seq = json.loads(json.dumps(self.live)), self.seq
         return {"conversation": {"id": conv.id, "cwd": str(conv.cwd), "utterances": [asdict(u) for u in conv.utterances]},
-                "busy": self.orch.busy, "live": live, "settings": asdict(self.settings()),
+                "busy": self.orch.busy, "live": live, "seq": seq, "settings": asdict(self.settings()),
                 "conversations": Conversation.list(self.home)}
 
     def models(self) -> dict:
@@ -139,6 +148,8 @@ def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: 
 
         def do_GET(self):
             url = urlparse(self.path)
+            if url.path in ("/", "/index.html") and not (STATIC / "index.html").is_file():
+                return self._send(404, {"error": "not found"}, extra={"Content-Security-Policy": CSP})
             if url.path in ("/", "/index.html"):
                 return self._static("index.html")
             if url.path.startswith("/static/"):
@@ -195,7 +206,11 @@ def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: 
                         return self._send(400, {"error": "없는 대화"})
                     if app.orch.busy:
                         raise Busy()
-                    app._use(Conversation.open(app.home, conv_id))
+                    try:
+                        conv = Conversation.open(app.home, conv_id)
+                    except (OSError, ValueError, KeyError):
+                        return self._send(400, {"error": "열 수 없는 대화"})
+                    app._use(conv)
                     return self._send(200, app.state())
                 if url.path == "/api/settings":
                     if not _valid_settings(body):
@@ -215,7 +230,7 @@ def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: 
             path = STATIC / name
             if name not in STATIC_FILES or not path.is_file():
                 return self._send(404, {"error": "not found"})
-            self._send(200, path.read_bytes(), STATIC_FILES[name] + "; charset=utf-8")
+            self._send(200, path.read_bytes(), STATIC_FILES[name] + "; charset=utf-8", {"Content-Security-Policy": CSP})
 
         def _events(self):
             q: queue.Queue = queue.Queue()

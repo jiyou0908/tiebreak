@@ -83,3 +83,37 @@ def test_settings_roundtrip_and_corrupt(tmp_path):
     assert Settings.load(tmp_path).brief is False
     (tmp_path / "settings.json").write_text("{broken", encoding="utf-8")
     assert Settings.load(tmp_path).brief is True
+
+
+def test_claude_answer_preapproves_web_and_enabled_mcp(tmp_path, monkeypatch):
+    from duet.connectors import Connector
+    monkeypatch.setattr("duet.connectors.list_connectors",
+                        lambda model: [Connector("plugin:research-desk:reference-lookup-hosted", "http", "https://x.test/mcp", True)])
+    a = ClaudeAdapter(tmp_path, tmp_path, Settings, exe="claude")
+    ans, rev = a.build_cmd("answer", None), a.build_cmd("review", None)
+    allowed = ans[ans.index("--allowedTools") + 1].split(",")
+    assert {"WebSearch", "WebFetch", "mcp__plugin_research-desk_reference-lookup-hosted"} <= set(allowed)
+    servers = json.loads(Path(ans[ans.index("--mcp-config") + 1]).read_text())["mcpServers"]
+    assert list(servers) == ["plugin_research-desk_reference-lookup-hosted"]
+    assert "--allowedTools" not in rev
+
+
+def test_agy_denies_command_categories(tmp_path):
+    a = AgyAdapter(tmp_path, tmp_path, Settings, exe="agy")
+    cmd = a.build_cmd("answer", None)
+    deny = json.loads(Path(cmd[cmd.index("--settings") + 1]).read_text())["permissions"]["deny"]
+    assert {"write_file(*)", "command(*)", "unsandboxed(*)"} <= set(deny)
+
+
+def test_text_before_tool_call_is_kept(tmp_path):
+    lines = [
+        '{"type":"system","subtype":"init","session_id":"S"}',
+        '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"긴 분석"}}}',
+        '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"WebSearch"}]}}',
+        '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"마무리"}}}',
+        '{"type":"result","result":"마무리","session_id":"S","usage":{"output_tokens":3}}',
+    ]
+    script = tmp_path / "emit.py"
+    script.write_text("import sys\nsys.stdin.read()\nsys.stdout.reconfigure(encoding='utf-8')\nprint(" + repr("\n".join(lines)) + ")\n", encoding="utf-8")
+    r = run_process([sys.executable, str(script)], "x", parse_claude_line, lambda e: None, tmp_path, threading.Event())
+    assert r.status == "ok" and r.text == "긴 분석\n\n마무리"

@@ -59,7 +59,12 @@ class Conversation:
         c = cls(home, conv_id, Path(meta["cwd"]))
         c.session_ids.update(meta.get("session_ids", {}))
         c.pending.update(meta.get("pending", {}))
-        for line in (d / "transcript.jsonl").read_text(encoding="utf-8").splitlines():
+        path = d / "transcript.jsonl"
+        raw = path.read_text(encoding="utf-8")
+        if raw and not raw.endswith("\n"):  # 강제 종료로 반쯤 쓰인 줄을 잘라 다음 기록이 붙지 않게 한다
+            raw = raw[: raw.rfind("\n") + 1]
+            path.write_text(raw, encoding="utf-8")
+        for line in raw.splitlines():
             try:
                 c.utterances.append(Utterance(**json.loads(line)))
             except (ValueError, TypeError):  # 강제 종료로 마지막 줄이 깨진 경우
@@ -89,7 +94,14 @@ class Conversation:
         tmp = self.dir / "meta.json.tmp"
         tmp.write_text(json.dumps({"cwd": str(self.cwd), "session_ids": self.session_ids, "pending": self.pending},
                                   ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.dir / "meta.json")
+        for attempt in range(5):  # Windows에서 백신 등이 파일을 잠깐 잡고 있으면 실패한다
+            try:
+                os.replace(tmp, self.dir / "meta.json")
+                return
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.1 * (attempt + 1))
 
     def add(self, speaker: str, role: str, text: str, status: str = "ok", usage: dict | None = None) -> Utterance:
         with self._lock:
@@ -111,6 +123,12 @@ class Conversation:
             blocks = [f"<{_tag(by_id[i])}>\n{by_id[i].text}\n</{_tag(by_id[i])}>" for i in ids if i in by_id]
         head = "[공유된 발언 — 네가 아직 못 본 것]\n" + "\n".join(blocks) + "\n\n" if blocks else ""
         return f"{head}[이번 차례]\n{instruction}", ids
+
+    def full_history(self) -> str:
+        # shortcut: 최근 10만 자만 보냄, 대화가 아주 길어지면 요약으로 교체
+        with self._lock:
+            blocks = [f"<{_tag(u)}>\n{u.text}\n</{_tag(u)}>" for u in self.utterances if u.status == "ok"]
+        return "\n".join(blocks)[-100_000:]
 
     def mark_delivered(self, model: str, ids: list[int]) -> None:
         with self._lock:

@@ -65,6 +65,8 @@ def run_process(cmd: list[str], stdin_text: str, parse_line: Callable[[str], lis
                 session_id = ev.session_id or session_id
             elif ev.kind == "delta":
                 deltas.append(ev.text)
+            elif ev.kind == "tool" and deltas and not deltas[-1].endswith("\n\n"):
+                deltas.append("\n\n")  # 도구 호출 앞뒤 글을 구분
             elif ev.kind == "final":
                 final = ev
             elif ev.kind == "error":
@@ -82,4 +84,5 @@ def run_process(cmd: list[str], stdin_text: str, parse_line: Callable[[str], lis
     if error is not None or final is None or proc.returncode != 0:
         msg = (error.text if error else "") or stderr or f"exit {proc.returncode}, 최종 응답 없음"
         return TurnResult("error", "".join(deltas), session_id, None, msg)
-    return TurnResult("ok", final.text, final.session_id or session_id, final.usage)
+    # Claude의 result는 마지막 메시지만 담으므로, 도구 호출 전에 쓴 글까지 흘러온 글 전체를 쓴다
+    return TurnResult("ok", "".join(deltas).strip() or final.text, final.session_id or session_id, final.usage)

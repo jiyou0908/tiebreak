@@ -15,6 +15,11 @@ _CACHE: dict[str, tuple[float, list]] = {}
 CACHE_SECONDS = 600  # `claude mcp list`는 상태 확인 때문에 10초 넘게 걸린다
 
 
+def mcp_key(name: str) -> str:
+    """Claude는 도구 이름을 mcp__<서버>__<도구>로 만든다. 서버 이름을 예측 가능한 글자로 맞춘다."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
 def _write_json(path: Path, obj) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
@@ -87,7 +92,7 @@ def claude_mcp_config_file(names: list[str], run_dir: Path, connectors: list[Con
         for c in connectors:
             if c.name not in names or not c.usable:
                 continue
-            servers[c.name] = user_servers[c.name] if c.kind == "stdio" else {"type": "http", "url": c.detail}
+            servers[mcp_key(c.name)] = user_servers[c.name] if c.kind == "stdio" else {"type": "http", "url": c.detail}
     return _write_json(Path(run_dir) / "claude-mcp.json", {"mcpServers": servers})
 
 
