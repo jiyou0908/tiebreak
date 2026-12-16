@@ -129,3 +129,18 @@ def test_export_markdown(srv):
     wait_idle(srv)
     r = req(srv, "GET", "/api/export")
     assert r.status == 200 and "내보낼 질문" in r.body.decode("utf-8")
+
+
+def test_latest_conversation_reused_only_for_same_folder(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir(), b.mkdir()
+    ad = {"claude": FakeAdapter("claude"), "gemini": FakeAdapter("gemini")}
+    s1, _ = make_server(tmp_path, a, ad)
+    first = s1.app.orch.conv.id
+    s1.server_close()
+    s2, _ = make_server(tmp_path, a, ad)
+    assert s2.app.orch.conv.id == first
+    s2.server_close()
+    s3, _ = make_server(tmp_path, b, ad)
+    assert s3.app.orch.conv.id != first and s3.app.orch.conv.cwd == b
+    s3.server_close()

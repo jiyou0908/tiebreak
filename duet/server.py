@@ -36,8 +36,13 @@ class App:
         self.subscribers: list[queue.Queue] = []
         self.live: dict[str, dict] = {}
         self.lock = threading.Lock()
-        convs = Conversation.list(home)
-        conv = Conversation.open(home, convs[0]["id"]) if convs else Conversation.create(home, cwd)
+        conv = None
+        for c in Conversation.list(home):  # 같은 폴더에서 하던 가장 최근 대화를 이어간다
+            opened = Conversation.open(home, c["id"])
+            if opened.cwd.resolve() == cwd.resolve():
+                conv = opened
+                break
+        conv = conv or Conversation.create(home, cwd)
         self.orch = Orchestrator(conv, adapters, self.settings, self.publish)
         self._use(conv)
         self._models: tuple[float, list[str]] | None = None
