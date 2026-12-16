@@ -40,7 +40,8 @@ def test_timeout_is_error(tmp_path):
     assert r.status == "error" and "timeout" in r.error
 
 
-def test_claude_cmd_roles(tmp_path):
+def test_claude_cmd_roles(tmp_path, monkeypatch):
+    monkeypatch.setattr("duet.connectors.list_connectors", lambda model: [])
     a = ClaudeAdapter(tmp_path, tmp_path, Settings, exe="claude")
     ans, rev = a.build_cmd("answer", None), a.build_cmd("review", "S1")
     assert ans[ans.index("--tools") + 1] == ANSWER_TOOLS and "--mcp-config" in ans

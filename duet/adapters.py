@@ -8,6 +8,8 @@ import threading
 from pathlib import Path
 from typing import Callable, Protocol
 
+from . import connectors
+from .connectors import _write_json
 from .events import Event, TurnResult, parse_agy_line, parse_claude_line
 from .runner import run_process
 from .settings import Settings
@@ -22,12 +24,6 @@ class ModelAdapter(Protocol):
 
     def run(self, message: str, role: str, session_id: str | None,
             on_event: Callable[[Event], None], stop: threading.Event) -> TurnResult: ...
-
-
-def _write_json(path: Path, obj) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
-    return path
 
 
 class _Base:
@@ -47,8 +43,7 @@ class ClaudeAdapter(_Base):
     exe_name = "claude"
 
     def mcp_config_file(self) -> Path:
-        # shortcut: 커넥터 없음, Task 6에서 connectors.claude_mcp_config_file로 교체
-        return _write_json(self.run_dir / "claude-mcp.json", {"mcpServers": {}})
+        return connectors.claude_mcp_config_file(self.settings().enabled.get("claude", []), self.run_dir)
 
     def build_cmd(self, role: str, session_id: str | None) -> list[str]:
         s = self.settings()
@@ -79,8 +74,8 @@ class AgyAdapter(_Base):
         return self.home / "agy-home"
 
     def mcp_servers(self, role: str) -> dict:
-        # shortcut: 커넥터 없음, Task 6에서 사용자의 mcp_config.json에서 켠 것만 복사하도록 교체
-        return {}
+        # 켠 커넥터는 답변 역할에만 붙인다 (spec 7.5)
+        return connectors.agy_mcp_servers(self.settings().enabled.get("gemini", [])) if role == "answer" else {}
 
     @staticmethod
     def stdin_line(message: str) -> str:
