@@ -1,0 +1,243 @@
+"""로컬 HTTP + SSE 서버 (spec 4, 10). 127.0.0.1 전용, 실행마다 새 토큰."""
+from __future__ import annotations
+
+import hmac
+import json
+import queue
+import re
+import secrets
+import shutil
+import subprocess
+import threading
+import time
+from dataclasses import asdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from .adapters import ModelAdapter
+from .connectors import list_connectors
+from .conversation import Conversation
+from .orchestrator import Busy, Orchestrator
+from .settings import Settings
+
+STATIC = Path(__file__).parent / "static"
+STATIC_FILES = {"index.html": "text/html", "app.js": "text/javascript", "style.css": "text/css",
+                "marked.min.js": "text/javascript", "purify.min.js": "text/javascript"}
+EFFORTS = ["low", "medium", "high", "xhigh"]
+MAX_BODY = 1_000_000
+_ID = re.compile(r"^[\w-]+$")
+_MODEL_NAME = re.compile(r"^[\w.:-]+$")
+
+
+class App:
+    def __init__(self, home: Path, cwd: Path, adapters: dict[str, ModelAdapter]):
+        self.home, self.cwd, self.adapters = home, cwd, adapters
+        self.subscribers: list[queue.Queue] = []
+        self.live: dict[str, dict] = {}
+        self.lock = threading.Lock()
+        convs = Conversation.list(home)
+        conv = Conversation.open(home, convs[0]["id"]) if convs else Conversation.create(home, cwd)
+        self.orch = Orchestrator(conv, adapters, self.settings, self.publish)
+        self._use(conv)
+        self._models: tuple[float, list[str]] | None = None
+
+    def settings(self) -> Settings:
+        return Settings.load(self.home)
+
+    def _use(self, conv: Conversation) -> None:
+        self.orch.conv = conv
+        for a in self.adapters.values():  # claude --resume는 세션을 만든 폴더에서만 찾는다
+            a.cwd = conv.cwd
+
+    def publish(self, ev: dict) -> None:
+        with self.lock:
+            if ev["type"] == "start":
+                self.live[ev["model"]] = {"role": ev["role"], "text": ""}
+            elif ev["type"] == "delta" and ev["model"] in self.live:
+                self.live[ev["model"]]["text"] += ev["text"]
+            elif ev["type"] == "end":
+                self.live.pop(ev["model"], None)
+            subs = list(self.subscribers)
+        for q in subs:
+            q.put(ev)
+
+    def state(self) -> dict:
+        conv = self.orch.conv
+        with self.lock:
+            live = json.loads(json.dumps(self.live))
+        return {"conversation": {"id": conv.id, "cwd": str(conv.cwd), "utterances": [asdict(u) for u in conv.utterances]},
+                "busy": self.orch.busy, "live": live, "settings": asdict(self.settings()),
+                "conversations": Conversation.list(self.home)}
+
+    def models(self) -> dict:
+        if not self._models or time.monotonic() - self._models[0] > 600:
+            names = []
+            exe = shutil.which("agy")
+            if exe:
+                try:
+                    out = subprocess.run([exe, "models"], capture_output=True, text=True, encoding="utf-8",
+                                         errors="replace", timeout=60).stdout
+                    names = [l.split("\t")[0] for l in out.splitlines() if "\t" in l]
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+            self._models = (time.monotonic(), names)
+        return {"claude": ["opus", "sonnet"], "efforts": EFFORTS, "gemini": self._models[1]}
+
+
+def _valid_settings(body: dict) -> bool:
+    checks = {"claude_model": lambda v: isinstance(v, str) and _MODEL_NAME.match(v),
+              "gemini_model": lambda v: isinstance(v, str) and _MODEL_NAME.match(v),
+              "claude_effort": lambda v: v in EFFORTS,
+              "brief": lambda v: isinstance(v, bool),
+              "enabled": lambda v: isinstance(v, dict) and set(v) <= {"claude", "gemini"}
+              and all(isinstance(x, list) and all(isinstance(n, str) for n in x) for x in v.values())}
+    return isinstance(body, dict) and bool(body) and all(k in checks and checks[k](v) for k, v in body.items())
+
+
+def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: int = 0) -> tuple[ThreadingHTTPServer, str]:
+    app = App(Path(home), Path(cwd), adapters)
+    token = secrets.token_urlsafe(24)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _send(self, code: int, body=b"", ctype="application/json; charset=utf-8", extra=None):
+            if not isinstance(body, bytes):
+                body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _authorized(self, url) -> bool:
+            origin = self.headers.get("Origin")
+            if origin and origin != f"http://127.0.0.1:{self.server.server_address[1]}":
+                return False
+            given = self.headers.get("X-Duet-Token") or parse_qs(url.query).get("t", [""])[0]
+            return hmac.compare_digest(given.encode(), token.encode())
+
+        def _json_body(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > MAX_BODY:
+                return None
+            try:
+                body = json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                return None
+            return body if isinstance(body, dict) else None
+
+        def do_GET(self):
+            url = urlparse(self.path)
+            if url.path in ("/", "/index.html"):
+                return self._static("index.html")
+            if url.path.startswith("/static/"):
+                return self._static(url.path[len("/static/"):])
+            if not url.path.startswith("/api/") or not self._authorized(url):
+                return self._send(403 if url.path.startswith("/api/") else 404, {"error": "forbidden"})
+            if url.path == "/api/events":
+                return self._events()
+            if url.path == "/api/state":
+                return self._send(200, app.state())
+            if url.path == "/api/connectors":
+                model = parse_qs(url.query).get("model", [""])[0]
+                if model not in ("claude", "gemini"):
+                    return self._send(400, {"error": "model"})
+                on = set(app.settings().enabled.get(model, []))
+                return self._send(200, [dict(asdict(c), enabled=c.name in on) for c in list_connectors(model)])
+            if url.path == "/api/models":
+                return self._send(200, app.models())
+            if url.path == "/api/export":
+                conv = app.orch.conv
+                return self._send(200, conv.export_markdown().encode("utf-8"), "text/markdown; charset=utf-8",
+                                  {"Content-Disposition": f'attachment; filename="duet-{conv.id}.md"'})
+            return self._send(404, {"error": "not found"})
+
+        def do_POST(self):
+            url = urlparse(self.path)
+            if not self._authorized(url):
+                return self._send(403, {"error": "forbidden"})
+            body = self._json_body()
+            if body is None:
+                return self._send(400, {"error": "bad json"})
+            try:
+                if url.path == "/api/send":
+                    text = body.get("text")
+                    if not isinstance(text, str) or not text.strip():
+                        return self._send(400, {"error": "빈 메시지"})
+                    app.orch.send(text, body.get("mode"), body.get("answerer"))
+                    return self._send(202, {"ok": True})
+                if url.path == "/api/rebut":
+                    app.orch.rebut()
+                    return self._send(202, {"ok": True})
+                if url.path == "/api/stop":
+                    app.orch.stop()
+                    return self._send(202, {"ok": True})
+                if url.path == "/api/new":
+                    if app.orch.busy:
+                        raise Busy()
+                    app._use(Conversation.create(app.home, app.cwd))
+                    return self._send(200, app.state())
+                if url.path == "/api/open":
+                    conv_id = body.get("id")
+                    if not isinstance(conv_id, str) or not _ID.match(conv_id) or \
+                            not (app.home / "conversations" / conv_id / "meta.json").exists():
+                        return self._send(400, {"error": "없는 대화"})
+                    if app.orch.busy:
+                        raise Busy()
+                    app._use(Conversation.open(app.home, conv_id))
+                    return self._send(200, app.state())
+                if url.path == "/api/settings":
+                    if not _valid_settings(body):
+                        return self._send(400, {"error": "잘못된 설정"})
+                    s = app.settings()
+                    for k, v in body.items():
+                        setattr(s, k, v)
+                    s.save(app.home)
+                    return self._send(200, asdict(s))
+            except Busy:
+                return self._send(409, {"error": "진행 중"})
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            return self._send(404, {"error": "not found"})
+
+        def _static(self, name: str):
+            path = STATIC / name
+            if name not in STATIC_FILES or not path.is_file():
+                return self._send(404, {"error": "not found"})
+            self._send(200, path.read_bytes(), STATIC_FILES[name] + "; charset=utf-8")
+
+        def _events(self):
+            q: queue.Queue = queue.Queue()
+            with app.lock:
+                app.subscribers.append(q)
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(b": connected\n\n")
+                self.wfile.flush()
+                while True:
+                    try:
+                        ev = q.get(timeout=15)
+                        chunk = f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+                    except queue.Empty:
+                        chunk = ": ping\n\n"
+                    self.wfile.write(chunk.encode("utf-8"))
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass
+            finally:
+                with app.lock:
+                    app.subscribers.remove(q)
+
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.daemon_threads = True
+    server.app = app  # __main__에서 종료 시 진행 중 턴을 멈추려고 노출
+    return server, token
