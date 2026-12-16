@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "duet"
+version = "0.1.0"
+description = "Claude Code + Antigravity(Gemini) 3-way research chat in a local browser UI"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+duet = "duet.__main__:main"
+
+[tool.setuptools]
+packages = ["duet"]
+
+[tool.setuptools.package-data]
+duet = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
