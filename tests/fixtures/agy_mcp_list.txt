@@ -1,0 +1,11 @@
+NAME              TYPE   STATUS   COMMAND/URL
+arxiv             stdio  enabled  C:\Users\USER\.local\bin\arxiv-mcp-server.exe --storage-path c:\Users\USER\Desktop\ref\_inbox\papers
+chembl            stdio  enabled  cmd /c C:\Users\USER\AppData\Roaming\npm\mcp-chembl.cmd
+chrome-devtools   stdio  enabled  cmd /c npx -y chrome-devtools-mcp@latest
+context7          http   enabled  https://mcp.context7.com/mcp
+github            stdio  enabled  cmd /c npx -y @modelcontextprotocol/server-github
+playwright        stdio  enabled  cmd /c npx -y @playwright/mcp@latest
+pubchem           stdio  enabled  cmd /c C:\Users\USER\AppData\Roaming\npm\mcp-pubchem.cmd
+pubmed            stdio  enabled  C:\Users\USER\.local\bin\mcp-simple-pubmed.exe
+semantic-scholar  stdio  enabled  C:\Users\USER\.local\bin\semantic-scholar-mcp.exe
+zotero            stdio  enabled  C:\Users\USER\.local\bin\zotero-mcp.exe

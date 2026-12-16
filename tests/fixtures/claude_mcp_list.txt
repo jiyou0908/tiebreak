@@ -1,0 +1,15 @@
+Checking MCP server health…
+
+claude.ai Claude Docs: https://api.anthropic.com/v1/pages/mcp - ✔ Connected
+claude.ai bioRxiv: https://hcls.mcp.claude.com/biorxiv/mcp - ✔ Connected
+claude.ai ChEMBL: https://hcls.mcp.claude.com/chembl/mcp - ✔ Connected
+claude.ai PubMed: https://pubmed.mcp.claude.com/mcp - ✔ Connected
+claude.ai Clinical Trials: https://hcls.mcp.claude.com/clinical_trials/mcp - ✔ Connected
+claude.ai Context7: https://mcp.context7.com/mcp - ✔ Connected
+claude.ai Google Docs: https://docsmcp.googleapis.com/mcp/v1 - ✔ Connected
+claude.ai Google Drive: https://drivemcp.googleapis.com/mcp/v1 - ✔ Connected
+plugin:context7:context7: https://mcp.context7.com/mcp?client=claude-code-plugin (HTTP) - ✔ Connected
+plugin:playwright:playwright: npx @playwright/mcp@latest - - Not checked (folder not trusted; run `claude` here)
+plugin:research-desk:reference-lookup: python3 C:/Users/USER/.claude/plugins/cache/anthropic-plugin-directory/research-desk/0.4.1-eca121b450d8/servers/reference_lookup/server.py - - Not checked (folder not trusted; run `claude` here)
+plugin:research-desk:reference-lookup-hosted: https://research-desk-checker.fly.dev/mcp (HTTP) - ✔ Connected
+gemini-browser: node C:\Users\USER\gemini-browser-mcp\gemini-bridge\server.js - - Not checked (folder not trusted; run `claude` here)
