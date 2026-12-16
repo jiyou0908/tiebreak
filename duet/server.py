@@ -23,7 +23,7 @@ from .settings import Settings
 
 STATIC = Path(__file__).parent / "static"
 STATIC_FILES = {"index.html": "text/html", "app.js": "text/javascript", "style.css": "text/css",
-                "marked.min.js": "text/javascript", "purify.min.js": "text/javascript"}
+                "marked.umd.js": "text/javascript", "purify.min.js": "text/javascript"}
 EFFORTS = ["low", "medium", "high", "xhigh"]
 MAX_BODY = 1_000_000
 _ID = re.compile(r"^[\w-]+$")
