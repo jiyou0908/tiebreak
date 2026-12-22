@@ -9,64 +9,56 @@
 <script src="/static/purify.min.js"></script>
 </head>
 <body>
-<header class="top">
-  <strong class="brand">duet</strong>
-  <label>대화 <select id="conv"></select></label>
-  <span id="cwd" class="muted"></span>
-  <span class="spacer"></span>
-  <button id="open-conn" type="button">연결 관리</button>
-  <button id="export" type="button">내보내기</button>
-</header>
+<aside class="side" id="side">
+  <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i></span>duet</div>
+  <button class="new" id="new" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>새 대화</button>
+  <nav class="list" id="convs" aria-label="대화 목록"></nav>
+  <div class="foot">
+    <div class="item" id="folder"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span></span></div>
+    <button class="item" id="open-settings" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h6m4 0h2M2 11h2m4 0h6"/><circle cx="10" cy="5" r="1.8"/><circle cx="6" cy="11" r="1.8"/></svg><span>설정과 연결</span></button>
+  </div>
+</aside>
 
-<main class="panes">
-  <section class="pane" aria-label="Claude">
-    <div class="pane-head">
-      <h2>Claude</h2>
-      <select id="claude-model" aria-label="Claude 모델"></select>
-      <select id="claude-effort" aria-label="Claude 생각 수준"></select>
-      <span id="claude-limit" class="muted"></span>
+<main class="main">
+  <div class="heads">
+    <button class="menu" id="menu" type="button" aria-label="대화 목록 열기" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg></button>
+    <div class="head"><i class="dot"></i><h2>Claude</h2>
+      <span class="picks"><select id="claude-model" aria-label="Claude 모델"></select><select id="claude-effort" aria-label="Claude 생각 수준"></select></span></div>
+    <div class="head"><i class="dot g"></i><h2>Antigravity</h2>
+      <span class="picks"><select id="gemini-model" aria-label="Antigravity 모델"></select></span></div>
+  </div>
+
+  <div class="log" id="log" tabindex="-1"></div>
+
+  <div class="bottom">
+    <button class="pill jump" id="jump" type="button" hidden>최근 답으로</button>
+    <div class="notice" id="notice" role="alert" hidden><i class="light red"></i><span></span><button type="button" id="notice-close">닫기</button></div>
+    <div class="queue" id="queue" hidden>다음에 보낼 메시지: <b id="queue-text"></b><button type="button" id="queue-cancel">취소</button></div>
+    <div class="compose">
+      <textarea id="input" rows="2" aria-label="메시지" placeholder="두 모델에게 물어보기"></textarea>
+      <div class="bar">
+        <div class="seg" id="mode" role="group" aria-label="답변 방식"><button type="button" value="single" aria-pressed="true">하나가 답변</button><button type="button" value="both" aria-pressed="false">함께 답변</button></div>
+        <div class="seg" id="answerer" role="group" aria-label="답변할 모델"><button type="button" value="gemini" aria-pressed="true">Antigravity</button><button type="button" value="claude" aria-pressed="false">Claude</button></div>
+        <button class="pill" id="rebut" type="button" title="함께 답변한 뒤에 쓸 수 있습니다" disabled>서로 반론</button>
+        <span class="grow"></span>
+        <button class="pill" id="stop" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1.2"/></svg>중지</button>
+        <button class="pill go" id="send" type="button">보내기</button>
+      </div>
     </div>
-    <div id="log-claude" class="log" aria-live="polite"></div>
-  </section>
-  <section class="pane" aria-label="Antigravity (Gemini)">
-    <div class="pane-head">
-      <h2>Antigravity (Gemini)</h2>
-      <select id="gemini-model" aria-label="Gemini 모델"></select>
-    </div>
-    <div id="log-gemini" class="log" aria-live="polite"></div>
-  </section>
+  </div>
+  <div class="sr" id="announce" aria-live="polite"></div>
 </main>
 
-<footer class="composer">
-  <div class="controls">
-    <label><input type="radio" name="mode" value="single" checked> 단일 출력</label>
-    <label id="answerer-wrap">답변:
-      <select id="answerer"><option value="gemini">Gemini</option><option value="claude">Claude</option></select>
-    </label>
-    <label><input type="radio" name="mode" value="both"> 동시 출력</label>
-    <label><input type="checkbox" id="brief"> 간결 모드</label>
-    <span class="spacer"></span>
-    <button id="rebut" type="button" disabled>서로 반론</button>
-    <button id="stop" type="button" hidden>중지</button>
-  </div>
-  <div class="input-row">
-    <textarea id="input" rows="3" placeholder="메시지 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="메시지"></textarea>
-    <button id="send" type="button" class="primary">보내기</button>
-  </div>
-</footer>
-
-<dialog id="conn">
-  <h2>연결 관리</h2>
-  <p class="muted">켠 커넥터는 답변 역할일 때만 붙습니다. 많이 켤수록 호출마다 입력 토큰이 늘어납니다.</p>
-  <button id="research-bundle" type="button">연구용 묶음 켜기</button>
+<dialog id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">설정과 연결</h2>
+  <label class="check"><input type="checkbox" id="brief"><span>짧게 답하기<small>결론부터 쓰고 인사와 되풀이를 줄여 토큰을 아낍니다.</small></span></label>
+  <div class="row"><span>대화 내보내기<small>지금 대화를 마크다운 파일로 저장합니다.</small></span><button class="pill" id="export" type="button">내보내기</button></div>
+  <div class="row"><span>자료 연결<small>많이 켤수록 메시지마다 토큰이 늘어납니다.</small></span><button class="pill" id="research-bundle" type="button">연구용 묶음 켜기</button></div>
   <div class="conn-cols">
-    <fieldset><legend>Claude</legend><div id="conn-claude">불러오는 중…</div></fieldset>
-    <fieldset><legend>Antigravity</legend><div id="conn-gemini">불러오는 중…</div></fieldset>
+    <fieldset><legend>Claude</legend><div id="conn-claude"></div></fieldset>
+    <fieldset><legend>Antigravity</legend><div id="conn-gemini"></div></fieldset>
   </div>
-  <div class="dialog-actions">
-    <button id="conn-cancel" type="button">취소</button>
-    <button id="conn-save" type="button" class="primary">저장</button>
-  </div>
+  <div class="actions"><button class="pill" id="settings-cancel" type="button">취소</button><button class="pill go" id="settings-save" type="button">저장</button></div>
 </dialog>
 <script src="/static/app.js"></script>
 </body>

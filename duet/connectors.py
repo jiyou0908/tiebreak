@@ -5,11 +5,13 @@ import json
 import re
 import shutil
 import subprocess
+import threading
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from . import NO_WINDOW
+from .settings import duet_home
 
 _LINE = re.compile(r"^(?P<name>.+?): (?P<detail>.+?) - (?:✔|✘|-|⚠|!)")
 _CACHE: dict[str, tuple[float, list]] = {}
@@ -69,10 +71,27 @@ def parse_agy_mcp_list(text: str) -> list[Connector]:
     return out
 
 
+def _cache_file(model: str) -> Path:
+    return duet_home() / "run" / f"connectors-{model}.json"
+
+
 def list_connectors(model: str) -> list[Connector]:
+    """지난 목록이 있으면 바로 돌려주고, 오래됐으면 뒤에서 새로 읽는다."""
     hit = _CACHE.get(model)
-    if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
-        return hit[1]
+    if not hit:
+        try:
+            at, rows = json.loads(_cache_file(model).read_text(encoding="utf-8"))
+            hit = (at, [Connector(**r) for r in rows])
+        except (OSError, ValueError, TypeError):
+            return _refresh(model)
+    if time.time() - hit[0] > CACHE_SECONDS:
+        hit = (time.time(), hit[1])
+        threading.Thread(target=_refresh, args=(model,), daemon=True).start()
+    _CACHE[model] = hit
+    return hit[1]
+
+
+def _refresh(model: str) -> list[Connector]:
     exe = shutil.which("claude" if model == "claude" else "agy")
     if not exe:
         return []
@@ -82,7 +101,9 @@ def list_connectors(model: str) -> list[Connector]:
     except (OSError, subprocess.TimeoutExpired):
         return []
     found = parse_claude_mcp_list(r.stdout, _claude_user_servers()) if model == "claude" else parse_agy_mcp_list(r.stdout)
-    _CACHE[model] = (time.monotonic(), found)
+    if found:  # 읽기에 실패한 빈 목록으로 지난 목록을 덮지 않는다
+        _CACHE[model] = (time.time(), found)
+        _write_json(_cache_file(model), [time.time(), [asdict(c) for c in found]])
     return found
 
 

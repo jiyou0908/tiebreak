@@ -1,26 +1,34 @@
 "use strict";
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
 const $ = (id) => document.getElementById(id);
-const NAMES = { claude: "Claude", gemini: "Gemini" };
+const MODELS = ["claude", "gemini"];
+const NAMES = { claude: "Claude", gemini: "Antigravity" };
 const ROLE_KO = { answer: "답변", review: "검토", rebut: "반론" };
+const MODEL_KO = { opus: "Opus", sonnet: "Sonnet" };
+const EFFORT_KO = { low: "낮음", medium: "보통", high: "높음", xhigh: "매우 높음" };
+const TOOL_KO = [[/search|scholar|arxiv|pubmed|lookup/i, "자료를 찾는 중"], [/fetch|url|browser/i, "웹 문서를 읽는 중"], [/read|grep|glob|list|view|file/i, "파일을 읽는 중"]];
 const RESEARCH = { claude: ["plugin:research-desk:reference-lookup-hosted"], gemini: ["arxiv", "pubmed", "semantic-scholar"] };
-let busy = false, lastMode = null, settings = {};
+let busy = false, lastMode = null, settings = {}, state = null, queued = null;
 let seq = 0, ready = false, buffer = [], shown = new Set();
+const live = {};  // 모델 → 지금 오고 있는 답 { box, text, since, done: 다 그린 글자 수, nodes: 다 그린 요소 수 }
 
 async function api(path, body) {
-  const opt = { headers: { "X-Duet-Token": TOKEN } };
-  if (body !== undefined) Object.assign(opt, { method: "POST", body: JSON.stringify(body) }, { headers: { ...opt.headers, "Content-Type": "application/json" } });
-  const r = await fetch(path, opt);
+  const headers = { "X-Duet-Token": TOKEN };
+  const r = await fetch(path, body === undefined ? { headers }
+    : { method: "POST", body: JSON.stringify(body), headers: { ...headers, "Content-Type": "application/json" } });
   const data = (r.headers.get("Content-Type") || "").includes("json") ? await r.json() : await r.text();
   if (!r.ok) throw new Error(data.error || r.status);
   return data;
 }
 
-// 모델 출력은 반드시 이 함수만 거쳐 innerHTML에 들어간다 (spec 10)
+// 모델 출력은 반드시 clean()만 거쳐 innerHTML에 들어간다 (spec 10)
 // id/name/style과 입력 요소를 빼서, 모델 출력이 화면의 입력창이나 버튼을 흉내 내거나 가리지 못하게 한다
-const PURIFY = { SANITIZE_NAMED_PROPS: true, FORBID_ATTR: ["id", "name", "style"],
+const PURIFY = { SANITIZE_NAMED_PROPS: true, FORBID_ATTR: ["id", "name", "style", "class"],
   FORBID_TAGS: ["style", "form", "input", "textarea", "select", "button", "dialog", "option"] };
-const md = (text) => DOMPurify.sanitize(marked.parse(text || ""), PURIFY);
+DOMPurify.addHook("afterSanitizeAttributes", (n) => {  // 링크는 앱 창이 아니라 기본 브라우저에서 연다
+  if (n.tagName === "A") { n.setAttribute("target", "_blank"); n.setAttribute("rel", "noopener noreferrer"); }
+});
+const clean = (html) => DOMPurify.sanitize(html, PURIFY);
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -29,142 +37,245 @@ function el(tag, cls, text) {
   return e;
 }
 
-function scroll(log) { log.scrollTop = log.scrollHeight; }
-
-function addUser(text) {
-  for (const m of ["claude", "gemini"]) {
-    const log = $("log-" + m);
-    log.append(el("div", "msg user", text));
-    scroll(log);
-  }
+function notify(text) {
+  $("notice").hidden = !text;
+  $("notice").querySelector("span").textContent = text || "";
 }
 
-function tokens(usage) {
-  if (!usage) return "";
-  const inp = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
-  return `입력 ${inp.toLocaleString()} · 출력 ${(usage.output_tokens || 0).toLocaleString()}`;
+/* ── 스크롤: 맨 아래를 보고 있을 때만 새 글을 따라간다 ── */
+let follow = true;
+const log = $("log");
+log.addEventListener("scroll", () => {
+  follow = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+  $("jump").hidden = follow;
+}, { passive: true });
+function toBottom(force) {
+  if (force) follow = true;
+  if (follow) log.scrollTop = log.scrollHeight;
+}
+$("jump").onclick = () => toBottom(true);
+
+/* ── 턴: 질문 하나 아래에 두 모델의 답이 같은 높이로 시작한다 ── */
+function addTurn(text) {
+  log.querySelector(".empty")?.remove();
+  const turn = el("section", "turn"), cols = el("div", "cols");
+  if (text) turn.append(el("p", "ask" + (text.length > 160 || text.includes("\n") ? " long" : ""), text));
+  for (const m of MODELS) cols.append(el("article", `cell ${m}`));
+  turn.append(cols);
+  log.append(turn);
 }
 
-function bubble(model, role) {
-  const box = el("div", `msg ${model}`);
-  const meta = el("div", "meta");
-  meta.append(el("span", "role", `${NAMES[model]} ${ROLE_KO[role] || ""}`), el("span", "status"), el("span", "usage"));
-  box.append(meta, el("div", "body"));
-  $("log-" + model).append(box);
+const cell = (model) => {
+  if (!log.querySelector(".turn")) addTurn("");
+  return log.querySelector(`.turn:last-child .cell.${model}`);
+};
+
+function addAnswer(model, role) {
+  const box = el("div", "ans"), head = el("div", "state");
+  box.dataset.role = role;
+  head.append(el("span", "name", NAMES[model]), el("span", "label", ROLE_KO[role] || ""), el("span", "use"));
+  box.append(head, el("div", "prose"));
+  const c = cell(model);
+  c.querySelector(".wait")?.remove();
+  c.append(box);
   return box;
 }
 
-function fill(box, u) {
-  box.classList.remove("live");
-  box.classList.toggle("stopped", u.status === "stopped");
-  box.classList.toggle("error", u.status === "error");
-  box.querySelector(".status").textContent = { stopped: "중단됨", error: "오류" }[u.status] || "";
-  box.querySelector(".usage").textContent = tokens(u.usage);
-  box.querySelector(".body").innerHTML = md(u.text);
-  box.querySelector(".tool")?.remove();
-  if (u.error) box.append(el("div", "err", u.error));
+function usageText(u) {
+  if (!u) return "";
+  const inp = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+  return `입력 ${inp.toLocaleString()} / 출력 ${(u.output_tokens || 0).toLocaleString()}`;
 }
 
-const live = {};
-function liveBox(model, role) {
-  if (!live[model]) {
-    live[model] = bubble(model, role || "answer");
-    live[model].classList.add("live");
-  }
+function finish(box, u) {
+  const role = ROLE_KO[u.role] || "";
+  box.classList.remove("live");
+  box.classList.toggle("error", u.status === "error");
+  box.querySelector(".light")?.remove();
+  box.querySelector(".tool")?.remove();
+  if (u.status === "error") box.querySelector(".label").before(el("i", "light red"));
+  box.querySelector(".label").textContent = { stopped: `${role} 중단됨`, error: `${role} 실패` }[u.status] || role;
+  box.querySelector(".use").textContent = usageText(u.usage);
+  box.querySelector(".prose").innerHTML = clean(marked.parse(u.text || ""));
+  if (u.status === "error") box.append(el("div", "err", u.error || "답을 받지 못했습니다. 다시 보내 보세요."));
+}
+
+/* ── 오는 중인 답: 화면 갱신마다 한 번만, 마지막 문단만 다시 그린다 ── */
+function startLive(model, role, text) {
+  const box = addAnswer(model, role || "answer");
+  box.classList.add("live");
+  box.querySelector(".label").before(el("i", "light"));
+  live[model] = { box, text: text || "", since: Date.now(), done: 0, nodes: 0 };
+  tick();
+  if (text) schedule();
   return live[model];
 }
 
+let scheduled = 0;
+const dirty = new Set();
+function schedule(model) {
+  for (const m of model ? [model] : Object.keys(live)) dirty.add(m);
+  scheduled ||= requestAnimationFrame(paint);
+}
+
+function paint() {
+  scheduled = 0;
+  for (const m of dirty) if (live[m]) paintLive(live[m]);
+  dirty.clear();
+  toBottom();
+}
+
+function paintLive(l) {
+  const body = l.box.querySelector(".prose");
+  const tokens = marked.lexer(l.text.slice(l.done)), html = (t) => clean(marked.parser(Object.assign([t], { links: tokens.links })));
+  while (body.childNodes.length > l.nodes) body.lastChild.remove();  // 지난번에 그린 마지막 문단을 지운다
+  for (const t of tokens.slice(0, -1)) {
+    body.insertAdjacentHTML("beforeend", html(t));
+    l.done += t.raw.length;
+  }
+  l.nodes = body.childNodes.length;
+  if (tokens.length) body.insertAdjacentHTML("beforeend", html(tokens[tokens.length - 1]));
+}
+
+function tick() {
+  for (const l of Object.values(live)) {
+    const s = Math.round((Date.now() - l.since) / 1000);
+    l.box.querySelector(".label").textContent = `${ROLE_KO[l.box.dataset.role]} 중, ${s}초`;
+  }
+}
+setInterval(tick, 1000);
+
+function showTool(l, name) {
+  const t = l.box.querySelector(".tool") || el("div", "tool");
+  t.textContent = (TOOL_KO.find(([re]) => re.test(name)) || [0, "도구를 쓰는 중"])[1];
+  l.box.querySelector(".prose").before(t);
+}
+
+/* ── 서버 이벤트 ── */
 function handle(ev) {
   if (ev.type === "busy") return setBusy(ev.value);
   if (ev.type === "user") {
-    const opt = $("conv").selectedOptions[0];
-    if (opt && opt.textContent.startsWith("(빈 대화)")) opt.textContent = `${ev.text.slice(0, 40)} · ${opt.value}`;
-    return addUser(ev.text);
+    addTurn(ev.text);
+    const cur = $("convs").querySelector("[aria-current] span");
+    if (cur?.textContent === "새 대화") cur.textContent = ev.text.slice(0, 40);
+    return toBottom(true);
   }
-  if (ev.type === "start") { delete live[ev.model]; liveBox(ev.model, ev.role); return; }
+  if (ev.type === "start") {
+    startLive(ev.model, ev.role);
+    const other = MODELS.find((m) => m !== ev.model);
+    if (ev.role === "answer" && lastMode === "single" && !cell(other).childNodes.length)
+      cell(other).append(el("p", "wait", `${NAMES[ev.model]}의 답이 끝나면 검토합니다.`));
+    return toBottom();
+  }
   if (ev.type === "delta") {
-    const box = liveBox(ev.model);
-    box.querySelector(".body").textContent += ev.text;
-    return scroll($("log-" + ev.model));
+    const l = live[ev.model] || startLive(ev.model);
+    l.text += ev.text.replaceAll("\r", "");  // marked가 줄바꿈을 바꾸면 done 위치가 어긋난다
+    return schedule(ev.model);
   }
   if (ev.type === "tool") {
-    const box = liveBox(ev.model);
-    const t = box.querySelector(".tool") || box.appendChild(el("div", "tool"));
-    t.textContent = `🔧 ${ev.name} 사용 중`;
-    return;
+    const l = live[ev.model] || startLive(ev.model);
+    if (l.text && !l.text.endsWith("\n\n")) l.text += "\n\n";  // 서버가 저장하는 글과 같게 도구 앞뒤를 나눈다
+    showTool(l, ev.name);
+    return toBottom();
   }
   if (ev.type === "end") {
-    if (ev.id && shown.has(ev.id)) {  // 상태를 읽을 때 이미 그린 답이면 진행 중 칸만 치운다
-      live[ev.model]?.remove();
-      delete live[ev.model];
-      return;
-    }
-    if (ev.id) shown.add(ev.id);
-    const box = live[ev.model] || bubble(ev.model, ev.role);
+    const l = live[ev.model];
     delete live[ev.model];
-    fill(box, ev);
-    return scroll($("log-" + ev.model));
+    if (ev.id && shown.has(ev.id)) return l?.box.remove();  // 상태를 읽을 때 이미 그린 답
+    if (ev.id) shown.add(ev.id);
+    finish(l ? l.box : addAnswer(ev.model, ev.role), ev);
+    $("announce").textContent = `${NAMES[ev.model]} ${ROLE_KO[ev.role]} ${ev.status === "ok" ? "완료" : "중단"}`;
+    return toBottom();
   }
   if (ev.type === "rate_limit") {
     const d = ev.data || {};
-    const reset = d.resetsAt ? ` (재설정 ${new Date(d.resetsAt * 1000).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })})` : "";
-    $("claude-limit").textContent = d.status === "allowed" ? "한도: 정상" : `한도: ${d.status || "?"}${reset}`;
+    if (!d.status || d.status === "allowed") return;
+    const at = d.resetsAt ? ` ${new Date(d.resetsAt * 1000).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" })}에 풀립니다.` : "";
+    notify((d.status === "rejected" ? "Claude 사용 한도에 도달했습니다." : "Claude 사용 한도가 얼마 남지 않았습니다.") + at);
   }
 }
 
 function setBusy(v) {
   busy = v;
-  $("send").disabled = v;
   $("stop").hidden = !v;
   $("rebut").disabled = v || lastMode !== "both";
-  $("conv").disabled = v;
+  $("new").disabled = v;
+  for (const b of $("convs").querySelectorAll("button")) {
+    b.disabled = v;
+    b.querySelector(".light")?.remove();
+    if (v && b.hasAttribute("aria-current")) b.append(el("i", "light"));
+  }
+  if (!v) {
+    for (const w of log.querySelectorAll(".wait")) w.remove();  // 답이 실패하거나 멈춰 검토가 시작되지 않은 경우
+    if (queued) { const q = queued; setQueue(null); post(q); }
+  }
 }
 
-function option(sel, value, label) {
-  const o = el("option", "", label || value);
-  o.value = value;
-  sel.append(o);
-}
-
-function setSelect(sel, values, current) {
-  sel.replaceChildren();
-  for (const v of values.includes(current) ? values : [current, ...values]) option(sel, v);
+/* ── 상태 그리기 ── */
+function setSelect(sel, values, current, labels = {}) {
+  sel.replaceChildren(...(values.includes(current) ? values : [current, ...values]).map((v) => new Option(labels[v] || v, v)));
   sel.value = current;
 }
 
-function render(st) {
-  settings = st.settings;
-  const conv = $("conv");
-  conv.replaceChildren();
-  option(conv, "__new", "+ 새 대화");
-  for (const c of st.conversations) option(conv, c.id, `${c.title} · ${c.id}`);
-  if (!st.conversations.some((c) => c.id === st.conversation.id)) option(conv, st.conversation.id, `(빈 대화) · ${st.conversation.id}`);
-  conv.value = st.conversation.id;
-  $("cwd").textContent = st.conversation.cwd;
-  $("brief").checked = settings.brief;
-  setSelect($("claude-model"), ["opus", "sonnet"], settings.claude_model);
-  setSelect($("claude-effort"), ["low", "medium", "high", "xhigh"], settings.claude_effort);
-  setSelect($("gemini-model"), [], settings.gemini_model);
-  for (const m of ["claude", "gemini"]) { $("log-" + m).replaceChildren(); delete live[m]; }
-  shown = new Set(st.conversation.utterances.map((u) => u.id));
-  for (const u of st.conversation.utterances) {
-    if (u.speaker === "user") addUser(u.text);
-    else fill(bubble(u.speaker, u.role), u);
+function dayLabel(updated) {
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(updated * 1000).setHours(0, 0, 0, 0)) / 864e5);
+  return days <= 0 ? "오늘" : days === 1 ? "어제" : days < 8 ? "지난 7일" : "이전";
+}
+
+function renderConvs() {
+  const cur = state.conversation.id, list = $("convs");
+  const rows = state.conversations.filter((c) => c.id === cur || c.title !== "(빈 대화)");
+  let day = "";
+  list.replaceChildren();
+  for (const c of rows) {
+    const d = dayLabel(c.updated);
+    if (d !== day) list.append(el("h3", "", day = d));
+    const b = el("button", "item");
+    b.type = "button";
+    b.append(el("span", "", c.title === "(빈 대화)" ? "새 대화" : c.title));
+    b.title = c.title;
+    if (c.id === cur) b.setAttribute("aria-current", "page");
+    else b.onclick = () => openConv("/api/open", { id: c.id });
+    list.append(b);
   }
-  for (const [m, l] of Object.entries(st.live || {})) liveBox(m, l.role).querySelector(".body").textContent = l.text;
-  // 새로고침 뒤에도 [서로 반론]이 켜지도록: 마지막 사용자 발언 뒤에 두 모델이 모두 답했으면 동시 출력이었다
-  const us = st.conversation.utterances, i = us.map((u) => u.speaker).lastIndexOf("user");
-  const after = us.slice(i + 1);
-  lastMode = after.some((u) => u.speaker === "claude" && u.role !== "review") && after.some((u) => u.speaker === "gemini" && u.role !== "review") ? "both" : null;
+}
+
+function render(st) {
+  state = st;
+  settings = st.settings;
+  const cwd = st.conversation.cwd, us = st.conversation.utterances;
+  $("folder").querySelector("span").textContent = cwd.split(/[\\/]/).filter(Boolean).pop() || cwd;
+  $("folder").title = `두 모델이 읽는 폴더: ${cwd}`;
+  setSelect($("claude-model"), ["opus", "sonnet"], settings.claude_model, MODEL_KO);
+  setSelect($("claude-effort"), ["low", "medium", "high", "xhigh"], settings.claude_effort, EFFORT_KO);
+  setSelect($("gemini-model"), [], settings.gemini_model);
+  for (const m of MODELS) delete live[m];
+  log.replaceChildren();
+  shown = new Set(us.map((u) => u.id));
+  for (const u of us) {
+    if (u.speaker === "user") addTurn(u.text);
+    else finish(addAnswer(u.speaker, u.role), u);
+  }
+  if (!us.length) {
+    const e = el("div", "empty");
+    e.append(el("h1", "", "무엇을 함께 검토할까요?"), el("p", "", "한 번 물으면 한 모델이 답하고, 다른 모델이 검토합니다."));
+    log.append(e);
+  }
+  for (const [m, l] of Object.entries(st.live || {})) startLive(m, l.role, l.text);
+  // 새로고침 뒤에도 [서로 반론]이 켜지도록: 마지막 질문에 두 모델이 모두 답했으면 함께 답변이었다
+  const after = us.slice(us.map((u) => u.speaker).lastIndexOf("user") + 1);
+  lastMode = MODELS.every((m) => after.some((u) => u.speaker === m && u.role !== "review")) ? "both" : null;
+  renderConvs();
   setBusy(st.busy);
+  toBottom(true);
+  requestAnimationFrame(() => toBottom(true));  // 건너뛴 턴의 실제 높이가 잡힌 뒤 한 번 더
   loadModels();
 }
 
+let geminiModels = [];
 async function loadModels() {
-  try {
-    const m = await api("/api/models");
-    if (m.gemini.length) setSelect($("gemini-model"), m.gemini, settings.gemini_model);
-  } catch (e) { /* 모델 목록은 없어도 현재 값으로 동작 */ }
+  try { if (!geminiModels.length) geminiModels = (await api("/api/models")).gemini; } catch { /* 목록이 없어도 현재 값으로 동작 */ }
+  if (geminiModels.length) setSelect($("gemini-model"), geminiModels, settings.gemini_model);
 }
 
 async function refresh() {
@@ -190,91 +301,135 @@ function connect() {
       await refresh();
       ready = true;
       for (const ev of buffer.splice(0)) onEvent(ev);
-    } catch (e) { es.close(); setTimeout(connect, 3000); }
+    } catch { es.close(); setTimeout(connect, 3000); }
   };
   es.onmessage = (m) => onEvent(JSON.parse(m.data));
   es.onerror = () => { es.close(); setTimeout(connect, 3000); };
 }
 
-const mode = () => document.querySelector('input[name="mode"]:checked').value;
+/* ── 보내기 ── */
+const picked = (id) => $(id).querySelector("[aria-pressed=true]").value;
+for (const id of ["mode", "answerer"]) $(id).onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  for (const x of $(id).children) x.setAttribute("aria-pressed", x === b);
+  $("answerer").hidden = picked("mode") !== "single";
+};
 
-async function send() {
-  const text = $("input").value;
-  if (!text.trim() || busy) return;
-  const prev = lastMode;
-  lastMode = mode();  // busy 해제 이벤트가 응답보다 먼저 올 수 있어 미리 기록
-  try {
-    await api("/api/send", { text, mode: mode(), answerer: mode() === "single" ? $("answerer").value : null });
-    $("input").value = "";
-  } catch (e) { lastMode = prev; alert(`보내기 실패: ${e.message}`); }
+function setQueue(msg) {
+  queued = msg;
+  $("queue").hidden = !msg;
+  $("queue-text").textContent = msg ? msg.text : "";
 }
 
-async function saveSettings(patch) {
-  try { settings = await api("/api/settings", patch); } catch (e) { alert(`설정 저장 실패: ${e.message}`); }
+function restore(text) { $("input").value = [text, $("input").value].filter(Boolean).join("\n"); }
+
+async function post(msg) {
+  const prev = lastMode;
+  lastMode = msg.mode;  // busy 해제 이벤트가 응답보다 먼저 올 수 있어 미리 기록
+  try { await api("/api/send", msg); notify(""); }
+  catch (e) { lastMode = prev; restore(msg.text); notify(`보내지 못했습니다: ${e.message}`); }
+}
+
+function send() {
+  const text = $("input").value;
+  if (!text.trim()) return;
+  const msg = { text, mode: picked("mode"), answerer: picked("mode") === "single" ? picked("answerer") : null };
+  if (busy && queued) return notify("이미 대기 중인 메시지가 있습니다. 취소하고 다시 보내세요.");
+  $("input").value = "";
+  if (busy) setQueue(msg); else post(msg);
 }
 
 $("send").onclick = send;
 $("input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
 });
-$("stop").onclick = () => api("/api/stop", {});
-$("rebut").onclick = () => api("/api/rebut", {}).catch((e) => alert(e.message));
-for (const r of document.querySelectorAll('input[name="mode"]')) r.onchange = () => { $("answerer-wrap").hidden = mode() !== "single"; };
-$("brief").onchange = () => saveSettings({ brief: $("brief").checked });
-$("claude-model").onchange = () => saveSettings({ claude_model: $("claude-model").value });
-$("claude-effort").onchange = () => saveSettings({ claude_effort: $("claude-effort").value });
-$("gemini-model").onchange = () => saveSettings({ gemini_model: $("gemini-model").value });
-$("conv").onchange = async () => {
-  const v = $("conv").value;
+$("input").addEventListener("focus", () => api("/api/warm", {}).catch(() => {}));
+$("queue-cancel").onclick = () => { restore(queued.text); setQueue(null); $("input").focus(); };
+$("notice-close").onclick = () => notify("");
+$("stop").onclick = () => {
+  if (queued) { restore(queued.text); setQueue(null); }  // 중지했는데 다음 메시지가 저절로 나가지 않게
+  api("/api/stop", {}).catch((e) => notify(e.message));
+};
+$("rebut").onclick = () => api("/api/rebut", {}).catch((e) => notify(e.message));
+
+/* ── 대화 목록 ── */
+function toggleSide(open) { $("side").classList.toggle("open", open); $("menu").setAttribute("aria-expanded", open); }
+$("menu").onclick = (e) => { e.stopPropagation(); toggleSide(!$("side").classList.contains("open")); };
+document.addEventListener("click", (e) => { if (!$("side").contains(e.target)) toggleSide(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleSide(false); });
+
+async function openConv(path, body) {
   try {
-    const st = await (v === "__new" ? api("/api/new", {}) : api("/api/open", { id: v }));
+    const st = await api(path, body);
+    notify("");
     render(st);
     seq = Math.max(seq, st.seq);
-  } catch (e) { alert(e.message); refresh(); }
+    toggleSide(false);
+    $("input").focus();
+  } catch (e) { notify(e.message); }
+}
+$("new").onclick = async () => {
+  if (!state.native) return openConv("/api/new", {});
+  try {
+    const { folder } = await api("/api/pick-folder", {});
+    if (folder) openConv("/api/new", { cwd: folder });
+  } catch (e) { notify(e.message); }
 };
-$("export").onclick = async () => {
-  const text = await api("/api/export");
-  const a = el("a");
-  a.href = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
-  a.download = `duet-${$("conv").value}.md`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-};
+
+/* ── 설정과 연결 ── */
+async function saveSettings(patch) {
+  try { settings = await api("/api/settings", patch); return true; }
+  catch (e) { notify(`설정을 저장하지 못했습니다: ${e.message}`); return false; }
+}
+for (const [id, key] of [["claude-model", "claude_model"], ["claude-effort", "claude_effort"], ["gemini-model", "gemini_model"]])
+  $(id).onchange = async () => { if (!await saveSettings({ [key]: $(id).value })) $(id).value = settings[key]; };
 
 async function loadConn(model) {
   const box = $("conn-" + model);
-  box.textContent = "불러오는 중…";
+  box.textContent = "불러오는 중";
   const list = await api(`/api/connectors?model=${model}`);
   box.replaceChildren();
-  if (!list.length) box.textContent = "목록을 읽지 못했습니다.";
+  if (!list.length) box.textContent = "목록을 읽지 못했습니다. 터미널에서 CLI가 실행되는지 확인하세요.";
   for (const c of list) {
-    const label = el("label", "conn-item" + (c.usable ? "" : " off"));
-    const cb = el("input");
+    const label = el("label", "conn" + (c.usable ? "" : " off")), cb = el("input");
     Object.assign(cb, { type: "checkbox", checked: c.enabled, disabled: !c.usable });
     cb.dataset.name = c.name;
-    label.append(cb, ` ${c.name}`, c.usable ? "" : " — 이 모드에서 사용 불가");
+    label.append(cb, el("span", "", c.name + (c.usable ? "" : " (여기서는 쓸 수 없음)")));
     label.title = c.detail;
     box.append(label);
   }
 }
-$("open-conn").onclick = () => {
-  $("conn").showModal();
-  for (const m of ["claude", "gemini"]) loadConn(m).catch((e) => { $("conn-" + m).textContent = `오류: ${e.message}`; });
+$("open-settings").onclick = () => {
+  toggleSide(false);
+  $("brief").checked = settings.brief;
+  $("settings").showModal();
+  for (const m of MODELS) loadConn(m).catch((e) => { $("conn-" + m).textContent = `오류: ${e.message}`; });
 };
-$("conn-cancel").onclick = () => $("conn").close();
+$("settings-cancel").onclick = () => $("settings").close();
 $("research-bundle").onclick = () => {
-  for (const m of ["claude", "gemini"])
-    for (const cb of $("conn-" + m).querySelectorAll("input")) if (RESEARCH[m].includes(cb.dataset.name) && !cb.disabled) cb.checked = true;
+  for (const m of MODELS) for (const cb of $("conn-" + m).querySelectorAll("input"))
+    if (RESEARCH[m].includes(cb.dataset.name) && !cb.disabled) cb.checked = true;
 };
-$("conn-save").onclick = async () => {
+$("settings-save").onclick = async () => {
   const enabled = {};
-  for (const m of ["claude", "gemini"]) {
+  for (const m of MODELS) {
     const boxes = [...$("conn-" + m).querySelectorAll("input")];
     enabled[m] = boxes.length ? boxes.filter((b) => b.checked).map((b) => b.dataset.name) : settings.enabled[m];
   }
-  await saveSettings({ enabled });
-  $("conn").close();
+  await saveSettings({ brief: $("brief").checked, enabled });
+  $("settings").close();
+};
+$("export").onclick = async () => {
+  try {
+    if (state.native) { await api("/api/export", {}); return; }
+    const a = el("a");
+    a.href = URL.createObjectURL(new Blob([await api("/api/export")], { type: "text/markdown" }));
+    a.download = `duet-${state.conversation.id}.md`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch (e) { $("settings").close(); notify(`내보내지 못했습니다: ${e.message}`); }
 };
 
-if (!TOKEN) document.body.prepend(el("p", "err", "주소에 접속 토큰이 없습니다 — 터미널에 출력된 주소로 다시 여세요."));
+if (!TOKEN) log.append(el("p", "err", "주소에 접속 토큰이 없습니다. duet을 다시 실행해 열린 창을 쓰세요."));
 else connect();

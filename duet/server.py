@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from . import NO_WINDOW
 from .adapters import ModelAdapter
 from .connectors import list_connectors
 from .conversation import Conversation
@@ -23,9 +24,10 @@ from .settings import Settings
 
 STATIC = Path(__file__).parent / "static"
 STATIC_FILES = {"index.html": "text/html", "app.js": "text/javascript", "style.css": "text/css",
-                "marked.umd.js": "text/javascript", "purify.min.js": "text/javascript"}
+                "marked.umd.js": "text/javascript", "purify.min.js": "text/javascript", "PretendardVariable.woff2": "font/woff2"}
 EFFORTS = ["low", "medium", "high", "xhigh"]
 MAX_BODY = 1_000_000
+IDLE_SECONDS = 30 * 60  # 이만큼 안 쓰면 켜 둔 CLI를 끄고, 입력칸을 누르면 다시 켠다
 # 모델 출력에 섞인 태그가 외부로 요청을 보내거나 스크립트를 실행하지 못하게 한다
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -40,6 +42,8 @@ class App:
         self.live: dict[str, dict] = {}
         self.seq = 0  # 이벤트 번호: 화면이 상태를 읽은 뒤 놓친 이벤트만 적용하도록
         self.lock = threading.Lock()
+        self.native = None  # 앱 창일 때 폴더 선택·저장 창 (window.Native)
+        self._closing = threading.Event()
         conv = None
         for c in Conversation.list(home):  # 같은 폴더에서 하던 가장 최근 대화를 이어간다
             try:
@@ -53,6 +57,7 @@ class App:
         self.orch = Orchestrator(conv, adapters, self.settings, self.publish)
         self._use(conv)
         self._models: tuple[float, list[str]] | None = None
+        threading.Thread(target=self._reap_idle, daemon=True).start()
 
     def settings(self) -> Settings:
         return Settings.load(self.home)
@@ -61,6 +66,24 @@ class App:
         self.orch.conv = conv
         for a in self.adapters.values():  # claude --resume는 세션을 만든 폴더에서만 찾는다
             a.cwd = conv.cwd
+        self.warm()
+
+    def warm(self) -> None:
+        """두 CLI를 뒤에서 미리 켠다. 이미 알맞게 켜져 있으면 아무 일도 하지 않는다."""
+        for key, a in self.adapters.items():
+            threading.Thread(target=a.warm, args=(lambda k=key: self.orch.conv.session_ids[k],), daemon=True).start()
+
+    def _reap_idle(self) -> None:
+        while not self._closing.wait(60):
+            for a in self.adapters.values():
+                a.close_idle(IDLE_SECONDS)
+
+    def close(self) -> None:
+        self._closing.set()
+        self.orch.stop()
+        self.orch.wait(10)
+        for a in self.adapters.values():
+            a.close()
 
     def publish(self, ev: dict) -> None:
         with self.lock:
@@ -75,13 +98,15 @@ class App:
             subs = list(self.subscribers)
         for q in subs:
             q.put(ev)
+        if ev["type"] == "busy" and not ev["value"]:  # 중지·오류로 꺼진 CLI를 다음 메시지 전에 다시 켠다
+            self.warm()
 
     def state(self) -> dict:
         conv = self.orch.conv
         with self.lock:
             live, seq = json.loads(json.dumps(self.live)), self.seq
         return {"conversation": {"id": conv.id, "cwd": str(conv.cwd), "utterances": [asdict(u) for u in conv.utterances]},
-                "busy": self.orch.busy, "live": live, "seq": seq, "settings": asdict(self.settings()),
+                "busy": self.orch.busy, "native": self.native is not None, "live": live, "seq": seq, "settings": asdict(self.settings()),
                 "conversations": Conversation.list(self.home)}
 
     def models(self) -> dict:
@@ -91,7 +116,7 @@ class App:
             if exe:
                 try:
                     out = subprocess.run([exe, "models"], capture_output=True, text=True, encoding="utf-8",
-                                         errors="replace", timeout=60).stdout
+                                         errors="replace", timeout=60, creationflags=NO_WINDOW).stdout
                     names = [l.split("\t")[0] for l in out.splitlines() if "\t" in l]
                 except (OSError, subprocess.TimeoutExpired):
                     pass
@@ -176,9 +201,9 @@ def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: 
 
         def do_POST(self):
             url = urlparse(self.path)
+            body = self._json_body()  # 거절할 때도 먼저 읽는다: 안 읽고 끊으면 Windows에서 응답 대신 연결 오류가 난다
             if not self._authorized(url):
                 return self._send(403, {"error": "forbidden"})
-            body = self._json_body()
             if body is None:
                 return self._send(400, {"error": "bad json"})
             try:
@@ -194,10 +219,23 @@ def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: 
                 if url.path == "/api/stop":
                     app.orch.stop()
                     return self._send(202, {"ok": True})
+                if url.path == "/api/warm":
+                    app.warm()
+                    return self._send(202, {"ok": True})
+                if url.path in ("/api/pick-folder", "/api/export") and app.native is None:
+                    return self._send(400, {"error": "앱 창에서만 됩니다"})
+                if url.path == "/api/pick-folder":
+                    return self._send(200, {"folder": app.native.pick_folder(str(app.orch.conv.cwd))})
+                if url.path == "/api/export":
+                    conv = app.orch.conv
+                    return self._send(200, {"saved": app.native.save_text(f"duet-{conv.id}.md", conv.export_markdown())})
                 if url.path == "/api/new":
                     if app.orch.busy:
                         raise Busy()
-                    app._use(Conversation.create(app.home, app.cwd))
+                    folder = Path(body.get("cwd") or app.orch.conv.cwd)
+                    if not folder.is_dir():
+                        return self._send(400, {"error": f"폴더가 없습니다: {folder}"})
+                    app._use(Conversation.create(app.home, folder))
                     return self._send(200, app.state())
                 if url.path == "/api/open":
                     conv_id = body.get("id")
@@ -219,10 +257,11 @@ def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: 
                     for k, v in body.items():
                         setattr(s, k, v)
                     s.save(app.home)
+                    app.warm()
                     return self._send(200, asdict(s))
             except Busy:
                 return self._send(409, {"error": "진행 중"})
-            except ValueError as e:
+            except (ValueError, TypeError, OSError) as e:
                 return self._send(400, {"error": str(e)})
             return self._send(404, {"error": "not found"})
 

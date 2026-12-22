@@ -45,3 +45,19 @@ def test_agy_servers_copied_from_user_config(tmp_path):
     cfg.write_text(json.dumps({"mcpServers": {"semantic-scholar": {"command": "s.exe"}, "zotero": {"command": "z"}}}))
     assert agy_mcp_servers(["semantic-scholar", "없는것"], cfg) == {"semantic-scholar": {"command": "s.exe"}}
     assert agy_mcp_servers(["x"], tmp_path / "missing.json") == {}
+
+
+def test_list_uses_saved_copy_and_refreshes_behind(tmp_path, monkeypatch):
+    import time
+
+    from duet import connectors
+    monkeypatch.setenv("DUET_HOME", str(tmp_path))
+    monkeypatch.setattr(connectors, "_CACHE", {})
+    refreshed = []
+    monkeypatch.setattr(connectors, "_refresh", lambda m: refreshed.append(m) or [])
+    assert connectors.list_connectors("gemini") == [] and refreshed == ["gemini"]  # 저장본이 없으면 바로 읽는다
+    row = {"name": "arxiv", "kind": "stdio", "detail": "x", "usable": True}
+    connectors._write_json(connectors._cache_file("gemini"), [0, [row]])
+    assert [c.name for c in connectors.list_connectors("gemini")] == ["arxiv"]  # 오래돼도 저장본을 먼저 쓴다
+    time.sleep(0.2)
+    assert refreshed == ["gemini", "gemini"]

@@ -8,6 +8,18 @@ class FakeAdapter:
     def __init__(self, key, replies=None, delay=0.0):
         self.key, self.replies, self.delay = key, list(replies or []), delay
         self.calls = []
+        self.warmed = 0
+        self.closed = False
+
+    def warm(self, get_session_id):
+        get_session_id()
+        self.warmed += 1
+
+    def close_idle(self, seconds):
+        pass
+
+    def close(self):
+        self.closed = True
 
     def run(self, message, role, session_id, on_event, stop):
         self.calls.append((message, role, session_id))

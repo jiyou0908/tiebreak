@@ -15,7 +15,7 @@ def srv(tmp_path):
     ad = {"claude": FakeAdapter("claude"), "gemini": FakeAdapter("gemini")}
     server, token = make_server(tmp_path, tmp_path, ad)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    s = {"port": server.server_address[1], "token": token, "ad": ad, "home": tmp_path}
+    s = {"port": server.server_address[1], "token": token, "ad": ad, "home": tmp_path, "app": server.app}
     yield s
     server.shutdown()
 
@@ -165,3 +165,56 @@ def test_broken_conversation_folder_is_skipped(tmp_path):
     server, _ = make_server(tmp_path, tmp_path, {"claude": FakeAdapter("claude"), "gemini": FakeAdapter("gemini")})
     assert server.app.orch.conv.id != "20990101-000000"
     server.server_close()
+
+
+def test_new_conversation_in_chosen_folder(srv, tmp_path):
+    other = tmp_path / "other"
+    other.mkdir()
+    st = json.loads(req(srv, "POST", "/api/new", {"cwd": str(other)}).body)
+    assert st["conversation"]["cwd"] == str(other) and str(srv["ad"]["claude"].cwd) == str(other)
+    kept = json.loads(req(srv, "POST", "/api/new", {}).body)  # 폴더를 안 주면 직전 폴더
+    assert kept["conversation"]["cwd"] == str(other)
+    assert req(srv, "POST", "/api/new", {"cwd": str(tmp_path / "missing")}).status == 400
+    assert req(srv, "POST", "/api/new", {"cwd": 3}).status == 400
+
+
+def test_native_dialogs(srv):
+    assert not json.loads(req(srv, "GET", "/api/state").body)["native"]
+    assert req(srv, "POST", "/api/pick-folder", {}).status == 400
+
+    class Native:
+        def pick_folder(self, start):
+            return start + "/picked"
+
+        def save_text(self, name, text):
+            self.saved = name, text
+            return True
+
+    n = srv["app"].native = Native()
+    assert json.loads(req(srv, "POST", "/api/pick-folder", {}).body)["folder"].endswith("/picked")
+    assert json.loads(req(srv, "POST", "/api/export", {}).body) == {"saved": True}
+    assert n.saved[0].endswith(".md") and "duet 대화" in n.saved[1]
+
+
+def test_clis_are_warmed_at_the_right_times(srv):
+    def warmed_after(action):
+        before = srv["ad"]["claude"].warmed
+        action()
+        for _ in range(100):
+            if srv["ad"]["claude"].warmed > before:
+                return True
+            time.sleep(0.02)
+        return False
+
+    assert warmed_after(lambda: req(srv, "POST", "/api/warm", {}))
+    assert warmed_after(lambda: req(srv, "POST", "/api/settings", {"claude_model": "sonnet"}))
+    assert warmed_after(lambda: req(srv, "POST", "/api/new", {}))
+    assert warmed_after(lambda: (req(srv, "POST", "/api/send", {"text": "q", "mode": "both", "answerer": None}), wait_idle(srv)))
+
+
+def test_app_close_stops_turn_and_clis(srv):
+    srv["ad"]["gemini"].delay = 30
+    req(srv, "POST", "/api/send", {"text": "q", "mode": "single", "answerer": "gemini"})
+    t = time.time()
+    srv["app"].close()
+    assert time.time() - t < 5 and srv["ad"]["claude"].closed and srv["ad"]["gemini"].closed
