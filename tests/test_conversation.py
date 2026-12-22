@@ -10,9 +10,9 @@ def test_user_goes_to_both_model_only_to_other(tmp_path):
     c.add("gemini", "answer", "답")
     msg_c, ids_c = c.compose("claude", "역할: 검토")
     msg_g, ids_g = c.compose("gemini", "역할: 답변")
-    assert "<사용자>\n질문\n</사용자>" in msg_c and "<Gemini 답변>\n답\n</Gemini 답변>" in msg_c
+    assert "<사용자>\n질문\n</사용자>" in msg_c and "<Antigravity 답변>\n답\n</Antigravity 답변>" in msg_c
     assert msg_c.endswith("[이번 차례]\n역할: 검토") and len(ids_c) == 2
-    assert "<Gemini" not in msg_g and len(ids_g) == 1
+    assert "<Antigravity" not in msg_g and len(ids_g) == 1
 
 
 def test_pending_kept_until_delivered(tmp_path):
@@ -72,11 +72,11 @@ def test_two_conversations_same_second_get_distinct_ids(tmp_path):
 
 
 def test_instruction_variants():
-    assert instruction("claude", "review", brief=False).startswith("역할: 검토. 위 Gemini 답변")
+    assert instruction("claude", "review", brief=False).startswith("역할: 검토. 위 Antigravity 답변")
     assert "결론 먼저" in instruction("gemini", "answer", brief=True)
     assert "결론 먼저" not in instruction("gemini", "answer", brief=False)
     assert '"Claude의 2번 주장"' in instruction("gemini", "rebut", brief=True)
-    assert intro("gemini").startswith("너는 Gemini다.") and "Claude" in intro("gemini")
+    assert intro("gemini").startswith("너는 Antigravity다.") and "Claude" in intro("gemini")
 
 
 def test_broken_last_line_does_not_swallow_next_reply(tmp_path):
@@ -95,4 +95,4 @@ def test_full_history_lists_ok_utterances(tmp_path):
     c.add("gemini", "answer", "답")
     c.add("claude", "review", "실패", status="error")
     h = c.full_history()
-    assert "<사용자>\n질문\n</사용자>" in h and "<Gemini 답변>\n답\n</Gemini 답변>" in h and "실패" not in h
+    assert "<사용자>\n질문\n</사용자>" in h and "<Antigravity 답변>\n답\n</Antigravity 답변>" in h and "실패" not in h

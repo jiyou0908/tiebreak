@@ -21,7 +21,7 @@ def test_single_answer_then_review_and_review_reaches_answerer_next_turn(tmp_pat
     o.send("질문1", "single", "gemini")
     o.wait(5)
     (cmsg, crole, _), = ad["claude"].calls
-    assert crole == "review" and "<Gemini 답변>\ngemini-1" in cmsg and "역할: 검토" in cmsg
+    assert crole == "review" and "<Antigravity 답변>\ngemini-1" in cmsg and "역할: 검토" in cmsg
     o.send("질문2", "single", "gemini")
     o.wait(5)
     gmsg = ad["gemini"].calls[1][0]
@@ -78,7 +78,7 @@ def test_session_id_saved_and_first_flag(tmp_path):
     o.wait(5)
     o.send("b", "single", "gemini")
     o.wait(5)
-    assert g.calls[0][0].startswith("너는 Gemini다.") and g.calls[0][2] is None
+    assert g.calls[0][0].startswith("너는 Antigravity다.") and g.calls[0][2] is None
     assert g.calls[1][2] == "C1" and not g.calls[1][0].startswith("너는")
 
 
@@ -88,7 +88,7 @@ def test_rebut_sends_both_rebut_roles(tmp_path):
     o.wait(5)
     o.rebut()
     o.wait(5)
-    assert ad["claude"].calls[1][1] == "rebut" and "<Gemini 답변>" in ad["claude"].calls[1][0]
+    assert ad["claude"].calls[1][1] == "rebut" and "<Antigravity 답변>" in ad["claude"].calls[1][0]
 
 
 def test_invalid_mode_rejected(tmp_path):
@@ -108,7 +108,7 @@ def test_lost_session_restarts_with_full_history(tmp_path):
     o.send("두 번째", "single", "gemini")
     o.wait(5)
     retry_msg, _, retry_sid = g.calls[2]
-    assert retry_sid is None and retry_msg.startswith("너는 Gemini다.") and "첫 질문" in retry_msg and "첫 답" in retry_msg
+    assert retry_sid is None and retry_msg.startswith("너는 Antigravity다.") and "첫 질문" in retry_msg and "첫 답" in retry_msg
     assert o.conv.session_ids["gemini"] == "C2" and o.conv.utterances[-2].text == "새 답"
 
 

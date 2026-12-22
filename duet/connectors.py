@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import NO_WINDOW
 
 _LINE = re.compile(r"^(?P<name>.+?): (?P<detail>.+?) - (?:✔|✘|-|⚠|!)")
 _CACHE: dict[str, tuple[float, list]] = {}
@@ -22,7 +23,9 @@ def mcp_key(name: str) -> str:
 
 def _write_json(path: Path, obj) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+    text = json.dumps(obj, ensure_ascii=False)
+    if not path.exists() or path.read_text(encoding="utf-8") != text:  # 켜 둔 CLI가 읽는 파일을 괜히 건드리지 않는다
+        path.write_text(text, encoding="utf-8")
     return path
 
 
@@ -75,7 +78,7 @@ def list_connectors(model: str) -> list[Connector]:
         return []
     try:
         r = subprocess.run([exe, "mcp", "list"], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=120)
+                           errors="replace", timeout=120, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return []
     found = parse_claude_mcp_list(r.stdout, _claude_user_servers()) if model == "claude" else parse_agy_mcp_list(r.stdout)
