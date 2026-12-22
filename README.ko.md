@@ -8,9 +8,10 @@ Claude Code와 Antigravity를 한 창에 나란히 띄우고, 사용자까지 �
 - **하나가 답변**: 고른 모델이 답하고(자료 조사 포함), 다른 모델이 검토합니다.
 - **함께 답변**: 두 모델이 함께 답하고, [서로 반론]으로 한 번 더 주고받을 수 있습니다.
 - **빠른 응답**: 두 CLI를 켜 둔 채 대화를 이어 갑니다. 30분 동안 쓰지 않으면 끄고, 입력칸을 누르면 다시 켭니다.
+- **한국어와 영어**: 화면은 한국어로 시작하고, [설정과 연결]에서 English로 바꿀 수 있습니다. 모델은 질문에 쓴 언어로 답합니다.
 - **토큰 절약**: 매 턴 상대가 새로 한 말만 보냅니다. 개인 플러그인·훅·스킬을 빼고 실행하고, 짧게 답하기(기본 켬)로 답을 줄입니다.
 
-![Tiebreak 화면: Claude의 답변과 Antigravity의 검토가 나란히 놓인 예시 대화](docs/images/screenshot.png)
+![Tiebreak 화면: Claude의 답변과 Antigravity의 검토가 나란히 놓인 예시 대화](docs/images/screenshot.ko.png)
 
 (직접 작성한 예시 대화입니다.)
 
@@ -53,7 +54,7 @@ Tiebreak은 `claude`·`agy`의 전역 설정을 바꾸지 않고, 읽기만 합�
 ## 저장 위치
 `~/.tiebreak/` (환경변수 `TIEBREAK_HOME`으로 변경). 예전 이름 duet으로 쓰던 `~/.duet`이 있으면 처음 켤 때 이 이름으로 옮깁니다.
 - `conversations/<id>/transcript.jsonl`: 대화 기록 (발언마다 바로 기록)
-- `settings.json`: 모델, 짧게 답하기, 켠 커넥터
+- `settings.json`: 언어, 모델, 짧게 답하기, 켠 커넥터
 - `window.json`: 창 크기와 위치
 - `agy-home/`: Antigravity를 개인 설정 없이 실행하기 위한 별도 홈 폴더
 
@@ -64,6 +65,9 @@ pytest
 python tests/serve_fake.py   # 가짜 모델로 화면 확인
 ```
 설계: `docs/specs/`, 구현 계획: `docs/superpowers/plans/`, CLI 동작 확인 기록: `docs/specs/cli-findings.md`.
+
+## 라이선스
+[MIT](LICENSE)
 
 ## 포함된 외부 코드
 - `tiebreak/static/PretendardVariable.woff2`: [Pretendard](https://github.com/orioncactus/pretendard), SIL OFL 1.1 (`LICENSE-Pretendard.txt`)

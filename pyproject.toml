@@ -7,6 +7,7 @@ name = "tiebreak"
 version = "0.2.0"
 description = "Claude Code + Antigravity 3-way research chat in a desktop window"
 requires-python = ">=3.10"
+license = { text = "MIT" }
 dependencies = ["pywebview>=6.2,<7"]
 
 [project.scripts]

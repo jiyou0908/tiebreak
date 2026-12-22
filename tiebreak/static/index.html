@@ -51,6 +51,7 @@
 
 <dialog id="settings" aria-labelledby="settings-title">
   <h2 id="settings-title">설정과 연결</h2>
+  <label class="row"><span>언어 / Language<small>모델은 질문에 쓴 언어로 답합니다.</small></span><select class="pill" id="lang"><option value="ko">한국어</option><option value="en">English</option></select></label>
   <label class="check"><input type="checkbox" id="brief"><span>짧게 답하기<small>결론부터 쓰고 인사와 되풀이를 줄여 토큰을 아낍니다.</small></span></label>
   <div class="row"><span>대화 내보내기<small>지금 대화를 마크다운 파일로 저장합니다.</small></span><button class="pill" id="export" type="button">내보내기</button></div>
   <div class="row"><span>자료 연결<small>많이 켤수록 메시지마다 토큰이 늘어납니다.</small></span><button class="pill" id="research-bundle" type="button">연구용 묶음 켜기</button></div>
@@ -60,6 +61,7 @@
   </div>
   <div class="actions"><button class="pill" id="settings-cancel" type="button">취소</button><button class="pill go" id="settings-save" type="button">저장</button></div>
 </dialog>
+<script src="/static/en.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

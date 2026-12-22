@@ -12,12 +12,27 @@ let busy = false, lastMode = null, settings = {}, state = null, queued = null;
 let seq = 0, ready = false, buffer = [], shown = new Set();
 const live = {};  // 모델 → 지금 오고 있는 답 { box, text, since, done: 다 그린 글자 수, nodes: 다 그린 요소 수 }
 
+/* ── 언어: 한국어 문구가 원본이고, 영어일 때만 en.js에서 찾아 바꾼다 ── */
+let lang = document.documentElement.lang;  // 서버가 설정값을 넣어 준다
+const tr = (ko, ...args) => (lang === "en" && EN[ko] || ko).replace(/\{(\d)\}/g, (_, i) => args[i]);
+const trError = (msg) => lang === "en" ? Object.entries(EN_ERRORS).reduce((s, [ko, en]) => s.replace(ko, en), msg) : msg;
+const fixed = [];  // index.html에 적힌 문구: [원문, 바꿔 넣는 함수]
+for (const e of document.body.querySelectorAll("*")) {
+  for (const n of e.childNodes) if (n.nodeType === Node.TEXT_NODE && n.data.trim()) { const ko = n.data; fixed.push(() => { n.data = ko.replace(ko.trim(), tr(ko.trim())); }); }
+  for (const a of ["aria-label", "title", "placeholder"]) if (e.hasAttribute(a)) { const ko = e.getAttribute(a); fixed.push(() => e.setAttribute(a, tr(ko))); }
+}
+function setLang(v) {
+  document.documentElement.lang = lang = v;
+  for (const f of fixed) f();
+}
+setLang(lang);
+
 async function api(path, body) {
   const headers = { "X-Tiebreak-Token": TOKEN };
   const r = await fetch(path, body === undefined ? { headers }
     : { method: "POST", body: JSON.stringify(body), headers: { ...headers, "Content-Type": "application/json" } });
   const data = (r.headers.get("Content-Type") || "").includes("json") ? await r.json() : await r.text();
-  if (!r.ok) throw new Error(data.error || r.status);
+  if (!r.ok) throw new Error(trError(data.error || String(r.status)));
   return data;
 }
 
@@ -76,7 +91,7 @@ const cell = (model) => {
 function addAnswer(model, role) {
   const box = el("div", "ans"), head = el("div", "state");
   box.dataset.role = role;
-  head.append(el("span", "name", NAMES[model]), el("span", "label", ROLE_KO[role] || ""), el("span", "use"));
+  head.append(el("span", "name", NAMES[model]), el("span", "label", tr(ROLE_KO[role] || "")), el("span", "use"));
   box.append(head, el("div", "prose"));
   const c = cell(model);
   c.querySelector(".wait")?.remove();
@@ -87,7 +102,7 @@ function addAnswer(model, role) {
 function usageText(u) {
   if (!u) return "";
   const inp = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
-  return `입력 ${inp.toLocaleString()} / 출력 ${(u.output_tokens || 0).toLocaleString()}`;
+  return tr("입력 {0} / 출력 {1}", inp.toLocaleString(), (u.output_tokens || 0).toLocaleString());
 }
 
 function finish(box, u) {
@@ -97,10 +112,10 @@ function finish(box, u) {
   box.querySelector(".light")?.remove();
   box.querySelector(".tool")?.remove();
   if (u.status === "error") box.querySelector(".label").before(el("i", "light red"));
-  box.querySelector(".label").textContent = { stopped: `${role} 중단됨`, error: `${role} 실패` }[u.status] || role;
+  box.querySelector(".label").textContent = tr({ stopped: `${role} 중단됨`, error: `${role} 실패` }[u.status] || role);
   box.querySelector(".use").textContent = usageText(u.usage);
   box.querySelector(".prose").innerHTML = clean(marked.parse(u.text || ""));
-  if (u.status === "error") box.append(el("div", "err", u.error || "답을 받지 못했습니다. 다시 보내 보세요."));
+  if (u.status === "error") box.append(el("div", "err", u.error ? trError(u.error) : tr("답을 받지 못했습니다. 다시 보내 보세요.")));
 }
 
 /* ── 오는 중인 답: 화면 갱신마다 한 번만, 마지막 문단만 다시 그린다 ── */
@@ -143,14 +158,14 @@ function paintLive(l) {
 function tick() {
   for (const l of Object.values(live)) {
     const s = Math.round((Date.now() - l.since) / 1000);
-    l.box.querySelector(".label").textContent = `${ROLE_KO[l.box.dataset.role]} 중, ${s}초`;
+    l.box.querySelector(".label").textContent = tr(`${ROLE_KO[l.box.dataset.role]} 중, {0}초`, s);
   }
 }
 setInterval(tick, 1000);
 
 function showTool(l, name) {
   const t = l.box.querySelector(".tool") || el("div", "tool");
-  t.textContent = (TOOL_KO.find(([re]) => re.test(name)) || [0, "도구를 쓰는 중"])[1];
+  t.textContent = tr((TOOL_KO.find(([re]) => re.test(name)) || [0, "도구를 쓰는 중"])[1]);
   l.box.querySelector(".prose").before(t);
 }
 
@@ -160,14 +175,14 @@ function handle(ev) {
   if (ev.type === "user") {
     addTurn(ev.text);
     const cur = $("convs").querySelector("[aria-current] span");
-    if (cur?.textContent === "새 대화") cur.textContent = ev.text.slice(0, 40);
+    if (cur?.textContent === tr("새 대화")) cur.textContent = ev.text.slice(0, 40);
     return toBottom(true);
   }
   if (ev.type === "start") {
     startLive(ev.model, ev.role);
     const other = MODELS.find((m) => m !== ev.model);
     if (ev.role === "answer" && lastMode === "single" && !cell(other).childNodes.length)
-      cell(other).append(el("p", "wait", `${NAMES[ev.model]}의 답이 끝나면 검토합니다.`));
+      cell(other).append(el("p", "wait", tr("{0}의 답이 끝나면 검토합니다.", NAMES[ev.model])));
     return toBottom();
   }
   if (ev.type === "delta") {
@@ -187,14 +202,14 @@ function handle(ev) {
     if (ev.id && shown.has(ev.id)) return l?.box.remove();  // 상태를 읽을 때 이미 그린 답
     if (ev.id) shown.add(ev.id);
     finish(l ? l.box : addAnswer(ev.model, ev.role), ev);
-    $("announce").textContent = `${NAMES[ev.model]} ${ROLE_KO[ev.role]} ${ev.status === "ok" ? "완료" : "중단"}`;
+    $("announce").textContent = `${NAMES[ev.model]} ${tr(ev.status === "ok" ? `${ROLE_KO[ev.role]} 완료` : `${ROLE_KO[ev.role]} 중단`)}`;
     return toBottom();
   }
   if (ev.type === "rate_limit") {
     const d = ev.data || {};
     if (!d.status || d.status === "allowed") return;
-    const at = d.resetsAt ? ` ${new Date(d.resetsAt * 1000).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" })}에 풀립니다.` : "";
-    notify((d.status === "rejected" ? "Claude 사용 한도에 도달했습니다." : "Claude 사용 한도가 얼마 남지 않았습니다.") + at);
+    const at = d.resetsAt ? tr(" {0}에 풀립니다.", new Date(d.resetsAt * 1000).toLocaleTimeString(lang, { hour: "numeric", minute: "2-digit" })) : "";
+    notify(tr(d.status === "rejected" ? "Claude 사용 한도에 도달했습니다." : "Claude 사용 한도가 얼마 남지 않았습니다.") + at);
   }
 }
 
@@ -216,13 +231,13 @@ function setBusy(v) {
 
 /* ── 상태 그리기 ── */
 function setSelect(sel, values, current, labels = {}) {
-  sel.replaceChildren(...(values.includes(current) ? values : [current, ...values]).map((v) => new Option(labels[v] || v, v)));
+  sel.replaceChildren(...(values.includes(current) ? values : [current, ...values]).map((v) => new Option(tr(labels[v] || v), v)));
   sel.value = current;
 }
 
 function dayLabel(updated) {
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(updated * 1000).setHours(0, 0, 0, 0)) / 864e5);
-  return days <= 0 ? "오늘" : days === 1 ? "어제" : days < 8 ? "지난 7일" : "이전";
+  return tr(days <= 0 ? "오늘" : days === 1 ? "어제" : days < 8 ? "지난 7일" : "이전");
 }
 
 function renderConvs() {
@@ -235,8 +250,8 @@ function renderConvs() {
     if (d !== day) list.append(el("h3", "", day = d));
     const b = el("button", "item");
     b.type = "button";
-    b.append(el("span", "", c.title === "(빈 대화)" ? "새 대화" : c.title));
-    b.title = c.title;
+    b.append(el("span", "", c.title === "(빈 대화)" ? tr("새 대화") : c.title));
+    b.title = c.title === "(빈 대화)" ? tr("(빈 대화)") : c.title;
     if (c.id === cur) b.setAttribute("aria-current", "page");
     else b.onclick = () => openConv("/api/open", { id: c.id });
     list.append(b);
@@ -248,7 +263,7 @@ function render(st) {
   settings = st.settings;
   const cwd = st.conversation.cwd, us = st.conversation.utterances;
   $("folder").querySelector("span").textContent = cwd.split(/[\\/]/).filter(Boolean).pop() || cwd;
-  $("folder").title = `두 모델이 읽는 폴더: ${cwd}`;
+  $("folder").title = tr("두 모델이 읽는 폴더: {0}", cwd);
   setSelect($("claude-model"), ["opus", "sonnet"], settings.claude_model, MODEL_KO);
   setSelect($("claude-effort"), ["low", "medium", "high", "xhigh"], settings.claude_effort, EFFORT_KO);
   setSelect($("gemini-model"), [], settings.gemini_model);
@@ -261,7 +276,7 @@ function render(st) {
   }
   if (!us.length) {
     const e = el("div", "empty");
-    e.append(el("h1", "", "무엇을 함께 검토할까요?"), el("p", "", "한 번 물으면 한 모델이 답하고, 다른 모델이 검토합니다."));
+    e.append(el("h1", "", tr("무엇을 함께 검토할까요?")), el("p", "", tr("한 번 물으면 한 모델이 답하고, 다른 모델이 검토합니다.")));
     log.append(e);
   }
   for (const [m, l] of Object.entries(st.live || {})) startLive(m, l.role, l.text);
@@ -331,14 +346,14 @@ async function post(msg) {
   const prev = lastMode;
   lastMode = msg.mode;  // busy 해제 이벤트가 응답보다 먼저 올 수 있어 미리 기록
   try { await api("/api/send", msg); notify(""); }
-  catch (e) { lastMode = prev; restore(msg.text); notify(`보내지 못했습니다: ${e.message}`); }
+  catch (e) { lastMode = prev; restore(msg.text); notify(tr("보내지 못했습니다: {0}", e.message)); }
 }
 
 function send() {
   const text = $("input").value;
   if (!text.trim()) return;
   const msg = { text, mode: picked("mode"), answerer: picked("mode") === "single" ? picked("answerer") : null };
-  if (busy && queued) return notify("이미 대기 중인 메시지가 있습니다. 취소하고 다시 보내세요.");
+  if (busy && queued) return notify(tr("이미 대기 중인 메시지가 있습니다. 취소하고 다시 보내세요."));
   $("input").value = "";
   if (busy) setQueue(msg); else post(msg);
 }
@@ -383,22 +398,22 @@ $("new").onclick = async () => {
 /* ── 설정과 연결 ── */
 async function saveSettings(patch) {
   try { settings = await api("/api/settings", patch); return true; }
-  catch (e) { notify(`설정을 저장하지 못했습니다: ${e.message}`); return false; }
+  catch (e) { notify(tr("설정을 저장하지 못했습니다: {0}", e.message)); return false; }
 }
 for (const [id, key] of [["claude-model", "claude_model"], ["claude-effort", "claude_effort"], ["gemini-model", "gemini_model"]])
   $(id).onchange = async () => { if (!await saveSettings({ [key]: $(id).value })) $(id).value = settings[key]; };
 
 async function loadConn(model) {
   const box = $("conn-" + model);
-  box.textContent = "불러오는 중";
+  box.textContent = tr("불러오는 중");
   const list = await api(`/api/connectors?model=${model}`);
   box.replaceChildren();
-  if (!list.length) box.textContent = "목록을 읽지 못했습니다. 터미널에서 CLI가 실행되는지 확인하세요.";
+  if (!list.length) box.textContent = tr("목록을 읽지 못했습니다. 터미널에서 CLI가 실행되는지 확인하세요.");
   for (const c of list) {
     const label = el("label", "conn" + (c.usable ? "" : " off")), cb = el("input");
     Object.assign(cb, { type: "checkbox", checked: c.enabled, disabled: !c.usable });
     cb.dataset.name = c.name;
-    label.append(cb, el("span", "", c.name + (c.usable ? "" : " (여기서는 쓸 수 없음)")));
+    label.append(cb, el("span", "", c.name + (c.usable ? "" : tr(" (여기서는 쓸 수 없음)"))));
     label.title = c.detail;
     box.append(label);
   }
@@ -406,8 +421,9 @@ async function loadConn(model) {
 $("open-settings").onclick = () => {
   toggleSide(false);
   $("brief").checked = settings.brief;
+  $("lang").value = settings.lang;
   $("settings").showModal();
-  for (const m of MODELS) loadConn(m).catch((e) => { $("conn-" + m).textContent = `오류: ${e.message}`; });
+  for (const m of MODELS) loadConn(m).catch((e) => { $("conn-" + m).textContent = tr("오류: {0}", e.message); });
 };
 $("settings-cancel").onclick = () => $("settings").close();
 $("research-bundle").onclick = () => {
@@ -420,8 +436,12 @@ $("settings-save").onclick = async () => {
     const boxes = [...$("conn-" + m).querySelectorAll("input")];
     enabled[m] = boxes.length ? boxes.filter((b) => b.checked).map((b) => b.dataset.name) : settings.enabled[m];
   }
-  await saveSettings({ brief: $("brief").checked, enabled });
+  const saved = await saveSettings({ brief: $("brief").checked, lang: $("lang").value, enabled });
   $("settings").close();
+  if (saved && settings.lang !== lang) {
+    setLang(settings.lang);
+    refresh().catch((e) => notify(e.message));
+  }
 };
 $("export").onclick = async () => {
   try {
@@ -431,8 +451,8 @@ $("export").onclick = async () => {
     a.download = `tiebreak-${state.conversation.id}.md`;
     a.click();
     URL.revokeObjectURL(a.href);
-  } catch (e) { $("settings").close(); notify(`내보내지 못했습니다: ${e.message}`); }
+  } catch (e) { $("settings").close(); notify(tr("내보내지 못했습니다: {0}", e.message)); }
 };
 
-if (!TOKEN) log.append(el("p", "err", "주소에 접속 토큰이 없습니다. Tiebreak을 다시 실행해 열린 창을 쓰세요."));
+if (!TOKEN) log.append(el("p", "err", tr("주소에 접속 토큰이 없습니다. Tiebreak을 다시 실행해 열린 창을 쓰세요.")));
 else connect();

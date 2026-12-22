@@ -20,10 +20,10 @@ from .adapters import ModelAdapter
 from .connectors import list_connectors
 from .conversation import Conversation
 from .orchestrator import Busy, Orchestrator
-from .settings import Settings
+from .settings import LANGS, Settings
 
 STATIC = Path(__file__).parent / "static"
-STATIC_FILES = {"index.html": "text/html", "app.js": "text/javascript", "style.css": "text/css",
+STATIC_FILES = {"index.html": "text/html", "app.js": "text/javascript", "en.js": "text/javascript", "style.css": "text/css",
                 "marked.umd.js": "text/javascript", "purify.min.js": "text/javascript", "PretendardVariable.woff2": "font/woff2"}
 EFFORTS = ["low", "medium", "high", "xhigh"]
 MAX_BODY = 1_000_000
@@ -129,6 +129,7 @@ def _valid_settings(body: dict) -> bool:
               "gemini_model": lambda v: isinstance(v, str) and _MODEL_NAME.match(v),
               "claude_effort": lambda v: v in EFFORTS,
               "brief": lambda v: isinstance(v, bool),
+              "lang": lambda v: v in LANGS,
               "enabled": lambda v: isinstance(v, dict) and set(v) <= {"claude", "gemini"}
               and all(isinstance(x, list) and all(isinstance(n, str) for n in x) for x in v.values())}
     return isinstance(body, dict) and bool(body) and all(k in checks and checks[k](v) for k, v in body.items())
@@ -195,7 +196,7 @@ def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: 
                 return self._send(200, app.models())
             if url.path == "/api/export":
                 conv = app.orch.conv
-                return self._send(200, conv.export_markdown().encode("utf-8"), "text/markdown; charset=utf-8",
+                return self._send(200, conv.export_markdown(app.settings().lang).encode("utf-8"), "text/markdown; charset=utf-8",
                                   {"Content-Disposition": f'attachment; filename="tiebreak-{conv.id}.md"'})
             return self._send(404, {"error": "not found"})
 
@@ -228,7 +229,7 @@ def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: 
                     return self._send(200, {"folder": app.native.pick_folder(str(app.orch.conv.cwd))})
                 if url.path == "/api/export":
                     conv = app.orch.conv
-                    return self._send(200, {"saved": app.native.save_text(f"tiebreak-{conv.id}.md", conv.export_markdown())})
+                    return self._send(200, {"saved": app.native.save_text(f"tiebreak-{conv.id}.md", conv.export_markdown(app.settings().lang))})
                 if url.path == "/api/new":
                     if app.orch.busy:
                         raise Busy()
@@ -269,7 +270,10 @@ def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: 
             path = STATIC / name
             if name not in STATIC_FILES or not path.is_file():
                 return self._send(404, {"error": "not found"})
-            self._send(200, path.read_bytes(), STATIC_FILES[name] + "; charset=utf-8", {"Content-Security-Policy": CSP})
+            data = path.read_bytes()
+            if name == "index.html":  # 처음부터 고른 언어로 그리게 한다
+                data = data.replace(b'<html lang="ko">', f'<html lang="{app.settings().lang}">'.encode())
+            self._send(200, data, STATIC_FILES[name] + "; charset=utf-8", {"Content-Security-Policy": CSP})
 
         def _events(self):
             q: queue.Queue = queue.Queue()

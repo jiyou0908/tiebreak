@@ -33,17 +33,18 @@ def say(text: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(prog="tiebreak", description="Claude + Antigravity 3인 연구 대화")
-    ap.add_argument("--folder", type=Path, help="두 모델이 읽을 작업 폴더 (기본: 현재 폴더)")
-    ap.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
-    ap.add_argument("--browser", action="store_true", help="앱 창 대신 브라우저로 열기")
-    ap.add_argument("--no-browser", action="store_true", help="아무것도 열지 않고 주소만 출력")
-    args = ap.parse_args(argv)
     move_old_home()
     home = app_home()
+    tr = (lambda ko, en: en) if Settings.load(home).lang == "en" else (lambda ko, en: ko)
+    ap = argparse.ArgumentParser(prog="tiebreak", description=tr("Claude + Antigravity 3인 연구 대화", "Three-way research chat with Claude and Antigravity"))
+    ap.add_argument("--folder", type=Path, help=tr("두 모델이 읽을 작업 폴더 (기본: 현재 폴더)", "folder both models can read (default: current folder)"))
+    ap.add_argument("--port", type=int, default=0, help=tr("포트 (기본: 빈 포트)", "port (default: any free port)"))
+    ap.add_argument("--browser", action="store_true", help=tr("앱 창 대신 브라우저로 열기", "open in the browser instead of the app window"))
+    ap.add_argument("--no-browser", action="store_true", help=tr("아무것도 열지 않고 주소만 출력", "only print the address"))
+    args = ap.parse_args(argv)
     folder = (args.folder or start_folder(home, getattr(sys, "frozen", False))).resolve()
     if not folder.is_dir():
-        ap.error(f"폴더가 없습니다: {folder}")
+        ap.error(tr(f"폴더가 없습니다: {folder}", f"folder not found: {folder}"))
 
     settings = lambda: Settings.load(home)  # noqa: E731
     adapters = {"claude": ClaudeAdapter(folder, home, settings), "gemini": AgyAdapter(folder, home, settings)}
@@ -51,7 +52,7 @@ def main(argv: list[str] | None = None) -> None:
     url = f"http://127.0.0.1:{server.server_address[1]}/?t={token}"
     serving = threading.Thread(target=server.serve_forever, daemon=True)
     serving.start()
-    say(f"Tiebreak 실행 중: {url}\n작업 폴더: {folder}")
+    say(tr(f"Tiebreak 실행 중: {url}\n작업 폴더: {folder}", f"Tiebreak is running: {url}\nFolder: {folder}"))
     try:
         if not args.browser and not args.no_browser:
             try:
@@ -59,10 +60,10 @@ def main(argv: list[str] | None = None) -> None:
                 return window.run(url, home, server.app)
             except Exception as e:  # WebView2가 없는 PC 등: 창 대신 브라우저로 계속 쓴다
                 server.app.native = None
-                say(f"앱 창을 열 수 없어 브라우저로 엽니다: {e}")
+                say(tr(f"앱 창을 열 수 없어 브라우저로 엽니다: {e}", f"Could not open the app window, using the browser: {e}"))
         if not args.no_browser:
             webbrowser.open(url)
-        say("종료: Ctrl+C")
+        say(tr("종료: Ctrl+C", "Press Ctrl+C to quit"))
         while serving.is_alive():
             serving.join(1)
     except KeyboardInterrupt:

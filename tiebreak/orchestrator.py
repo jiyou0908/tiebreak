@@ -8,7 +8,7 @@ from typing import Callable
 from .adapters import ModelAdapter
 from .conversation import Conversation
 from .events import Event, TurnResult
-from .prompts import OTHER, instruction, intro
+from .prompts import OTHER, WORDS, instruction, intro
 from .settings import Settings
 
 
@@ -79,10 +79,11 @@ class Orchestrator:
 
     def _call(self, model: str, role: str) -> TurnResult:
         conv = self.conv
-        instr = instruction(model, role, self.settings().brief)
-        body, ids = conv.compose(model, instr)
+        s = self.settings()
+        instr = instruction(model, role, s.brief, s.lang)
+        body, ids = conv.compose(model, instr, s.lang)
         if conv.session_ids[model] is None:
-            body = f"{intro(model)}\n\n{body}"
+            body = f"{intro(model, s.lang)}\n\n{body}"
         self.publish({"type": "start", "model": model, "role": role})
 
         def on_event(ev: Event):
@@ -96,7 +97,8 @@ class Orchestrator:
         r = self._run(model, body, role, conv.session_ids[model], on_event)
         if r.status == "error" and conv.session_ids[model] and _LOST_SESSION.search(r.error):
             # CLI가 오래된 세션을 지웠으면 새 세션으로 전체 대화를 한 번 다시 보낸다
-            body = f"{intro(model)}\n\n[지금까지의 대화 전체]\n{conv.full_history()}\n\n[이번 차례]\n{instr}"
+            w = WORDS[s.lang]
+            body = f"{intro(model, s.lang)}\n\n{w['history']}\n{conv.full_history(s.lang)}\n\n{w['turn']}\n{instr}"
             r = self._run(model, body, role, None, on_event)
         u = None
         try:

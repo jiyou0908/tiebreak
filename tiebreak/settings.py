@@ -6,6 +6,7 @@ import os
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
+LANGS = ("ko", "en")
 DEFAULT_ENABLED = {"claude": ["plugin:research-desk:reference-lookup-hosted"], "gemini": ["semantic-scholar"]}
 
 
@@ -15,6 +16,7 @@ class Settings:
     claude_effort: str = "medium"
     gemini_model: str = "gemini-4-neon-medium"
     brief: bool = True
+    lang: str = "ko"
     enabled: dict[str, list[str]] = field(default_factory=lambda: copy.deepcopy(DEFAULT_ENABLED))
 
     @classmethod
@@ -26,7 +28,10 @@ class Settings:
         if not isinstance(raw, dict):
             return cls()
         known = {f.name for f in fields(cls)}
-        return cls(**{k: v for k, v in raw.items() if k in known})
+        s = cls(**{k: v for k, v in raw.items() if k in known})
+        if s.lang not in LANGS:
+            s.lang = "ko"
+        return s
 
     def save(self, home: Path) -> None:
         tmp = home / "settings.json.tmp"

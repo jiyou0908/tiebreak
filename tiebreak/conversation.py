@@ -8,7 +8,7 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from .prompts import NAMES, OTHER, ROLE_KO
+from .prompts import NAMES, OTHER, ROLES, WORDS
 
 MODELS = ("claude", "gemini")
 
@@ -24,8 +24,8 @@ class Utterance:
     ts: str = ""
 
 
-def _tag(u: Utterance) -> str:
-    return "사용자" if u.speaker == "user" else f"{NAMES[u.speaker]} {ROLE_KO[u.role]}"
+def _tag(u: Utterance, lang: str) -> str:
+    return WORDS[lang]["user"] if u.speaker == "user" else f"{NAMES[u.speaker]} {ROLES[lang][u.role]}"
 
 
 class Conversation:
@@ -116,18 +116,19 @@ class Conversation:
             self._save_meta()
             return u
 
-    def compose(self, model: str, instruction: str) -> tuple[str, list[int]]:
+    def compose(self, model: str, instruction: str, lang: str = "ko") -> tuple[str, list[int]]:
         with self._lock:
             ids = list(self.pending[model])
             by_id = {u.id: u for u in self.utterances}
-            blocks = [f"<{_tag(by_id[i])}>\n{by_id[i].text}\n</{_tag(by_id[i])}>" for i in ids if i in by_id]
-        head = "[공유된 발언 — 네가 아직 못 본 것]\n" + "\n".join(blocks) + "\n\n" if blocks else ""
-        return f"{head}[이번 차례]\n{instruction}", ids
+            blocks = [f"<{_tag(by_id[i], lang)}>\n{by_id[i].text}\n</{_tag(by_id[i], lang)}>" for i in ids if i in by_id]
+        w = WORDS[lang]
+        head = w["unseen"] + "\n" + "\n".join(blocks) + "\n\n" if blocks else ""
+        return f"{head}{w['turn']}\n{instruction}", ids
 
-    def full_history(self) -> str:
+    def full_history(self, lang: str = "ko") -> str:
         # shortcut: 최근 10만 자만 보냄, 대화가 아주 길어지면 요약으로 교체
         with self._lock:
-            blocks = [f"<{_tag(u)}>\n{u.text}\n</{_tag(u)}>" for u in self.utterances if u.status == "ok"]
+            blocks = [f"<{_tag(u, lang)}>\n{u.text}\n</{_tag(u, lang)}>" for u in self.utterances if u.status == "ok"]
         return "\n".join(blocks)[-100_000:]
 
     def mark_delivered(self, model: str, ids: list[int]) -> None:
@@ -141,10 +142,11 @@ class Conversation:
             self.session_ids[model] = session_id
             self._save_meta()
 
-    def export_markdown(self) -> str:
-        parts = [f"# Tiebreak 대화 {self.id}\n"]
+    def export_markdown(self, lang: str = "ko") -> str:
+        w = WORDS[lang]
+        parts = [f"# {w['title']} {self.id}\n"]
         for u in self.utterances:
-            head = "사용자" if u.speaker == "user" else f"{NAMES[u.speaker]} ({ROLE_KO[u.role]})"
-            note = {"stopped": " — 중단됨", "error": " — 오류"}.get(u.status, "")
+            head = w["user"] if u.speaker == "user" else f"{NAMES[u.speaker]} ({ROLES[lang][u.role]})"
+            note = w.get(u.status, "")
             parts.append(f"## {head}{note}\n\n{u.text}\n")
         return "\n".join(parts)
