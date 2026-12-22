@@ -36,8 +36,8 @@
 - 어댑터: `run(message, role, session_id, on_event, stop)` 유지, `warm(get_session_id)`, `close_idle(seconds)`, `close()`, `build_cmd(session_id)`
 - `duet.NO_WINDOW`: 모든 subprocess의 `creationflags`
 
-- [ ] 테스트: 두 턴이 같은 PID에서 돈다 / 설정이 바뀌면 PID가 바뀌고 `--resume`이 붙는다 / 쉬는 동안 죽으면 다시 켠다 / 중지는 5초 안에 끝나고 프로세스가 남지 않는다 / 턴 중 비정상 종료는 stderr를 담은 오류 / `close_idle`
-- [ ] 구현하고 전체 테스트 통과, 커밋
+- [x] 테스트: 두 턴이 같은 PID에서 돈다 / 설정이 바뀌면 PID가 바뀌고 `--resume`이 붙는다 / 쉬는 동안 죽으면 다시 켠다 / 중지는 5초 안에 끝나고 프로세스가 남지 않는다 / 턴 중 비정상 종료는 stderr를 담은 오류 / `close_idle`
+- [x] 구현하고 전체 테스트 통과, 커밋
 
 ### Task 2: 서버
 
@@ -48,15 +48,15 @@
 - `app.native`: `None` 또는 `pick_folder(start: str) -> str | None`, `save_text(name, text) -> bool`를 가진 객체
 - `POST /api/warm` → 202. `POST /api/new {cwd?}`. `POST /api/pick-folder` → `{folder}`. `POST /api/export` → `{saved}`. `/api/state`에 `native: bool`
 
-- [ ] 테스트: 없는 폴더로 새 대화는 400 / 다른 폴더로 새 대화 / 브라우저 모드에서 pick-folder는 400 / 설정 변경과 턴 종료 뒤 warm 호출
-- [ ] 구현, 통과, 커밋
+- [x] 테스트: 없는 폴더로 새 대화는 400 / 다른 폴더로 새 대화 / 브라우저 모드에서 pick-folder는 400 / 설정 변경과 턴 종료 뒤 warm 호출
+- [x] 구현, 통과, 커밋
 
 ### Task 3: 새 화면
 
 **Files:** `duet/static/{index.html,style.css,app.js}`, 글꼴, `tests/serve_fake.py`
 
-- [ ] 시안대로 구현: 턴 단위 배치, `requestAnimationFrame` 묶음 그리기, `content-visibility`, 끝난 문단 고정, 바닥일 때만 따라가기, 대기 메시지 하나, 진행 시간
-- [ ] 확인: 40번 주고받은 대화에서 조각당 16ms 이하 / 라이트, 다크, 좁은 창 / 위험한 태그 차단 / 스크롤 유지 / 커밋
+- [x] 시안대로 구현: 턴 단위 배치, `requestAnimationFrame` 묶음 그리기, `content-visibility`, 끝난 문단 고정, 바닥일 때만 따라가기, 대기 메시지 하나, 진행 시간
+- [x] 확인: 40번 주고받은 대화에서 조각당 16ms 이하 / 라이트, 다크, 좁은 창 / 위험한 태그 차단 / 스크롤 유지 / 커밋
 
 ### Task 4: 앱 창과 exe
 
@@ -64,5 +64,5 @@
 
 **Produces:** `run_window(url, home) -> Native` 방식의 창, `duet --browser`
 
-- [ ] 테스트: 창 위치 저장값이 깨졌을 때 기본값 / exe로 켰을 때 시작 폴더 선택
-- [ ] 구현, exe 묶기, 실제 창에서 대화와 종료 확인, README와 기획 기록 갱신, 커밋
+- [x] 테스트: 창 위치 저장값이 깨졌을 때 기본값 / exe로 켰을 때 시작 폴더 선택
+- [x] 구현, exe 묶기, 실제 창에서 대화와 종료 확인, README와 기획 기록 갱신, 커밋
