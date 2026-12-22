@@ -21,6 +21,9 @@ async function api(path, body) {
   return data;
 }
 
+// 물결표 하나는 취소선이 아니라 범위(50~200 µm)다
+marked.use({ tokenizer: { del(src) { return src.startsWith("~~") ? false : undefined; } } });
+
 // 모델 출력은 반드시 clean()만 거쳐 innerHTML에 들어간다 (spec 10)
 // id/name/style과 입력 요소를 빼서, 모델 출력이 화면의 입력창이나 버튼을 흉내 내거나 가리지 못하게 한다
 const PURIFY = { SANITIZE_NAMED_PROPS: true, FORBID_ATTR: ["id", "name", "style", "class"],
