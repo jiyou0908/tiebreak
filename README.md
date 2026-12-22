@@ -30,6 +30,8 @@ tiebreak --folder <연구 자료 폴더>
 pip install pyinstaller
 pyinstaller --noconfirm packaging/tiebreak.spec
 ```
+다시 만들 때 `dist` 안에서 "액세스가 거부되었습니다" 오류가 나면 `dist/tiebreak` 폴더를 지우고 다시 실행하세요.
+
 `dist/tiebreak/tiebreak.exe`를 실행합니다. `dist/tiebreak` 폴더째로 옮겨야 합니다. exe는 가장 최근 대화의 폴더에서 시작합니다.
 
 ## 커넥터(MCP)
