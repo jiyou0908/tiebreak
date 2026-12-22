@@ -2,10 +2,10 @@ import time
 
 import pytest
 
-from duet.conversation import Conversation
-from duet.events import TurnResult
-from duet.orchestrator import Busy, Orchestrator
-from duet.settings import Settings
+from tiebreak.conversation import Conversation
+from tiebreak.events import TurnResult
+from tiebreak.orchestrator import Busy, Orchestrator
+from tiebreak.settings import Settings
 from fakes import FakeAdapter
 
 

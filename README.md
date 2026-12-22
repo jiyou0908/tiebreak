@@ -1,4 +1,4 @@
-# duet
+# Tiebreak
 
 Claude Code와 Antigravity를 한 창에 나란히 띄우고, 사용자까지 셋이 연구 아이디어를 함께 검토하는 Windows 앱입니다. 클로드 프로와 구글 AI 프로 구독만으로 동작합니다(API 키 불필요).
 
@@ -17,7 +17,7 @@ Claude Code와 Antigravity를 한 창에 나란히 띄우고, 사용자까지 �
 ```
 python -m pip install -U pip
 pip install -e .
-duet --folder <연구 자료 폴더>
+tiebreak --folder <연구 자료 폴더>
 ```
 앱 창이 열립니다. 두 모델은 그 폴더의 파일을 읽을 수 있지만 수정하거나 명령을 실행하지는 못합니다. 앱에서 [새 대화]를 누르면 폴더를 고를 수 있습니다.
 
@@ -28,20 +28,20 @@ duet --folder <연구 자료 폴더>
 ### exe 만들기
 ```
 pip install pyinstaller
-pyinstaller --noconfirm packaging/duet.spec
+pyinstaller --noconfirm packaging/tiebreak.spec
 ```
-`dist/duet/duet.exe`를 실행합니다. `dist/duet` 폴더째로 옮겨야 합니다. exe는 가장 최근 대화의 폴더에서 시작합니다.
+`dist/tiebreak/tiebreak.exe`를 실행합니다. `dist/tiebreak` 폴더째로 옮겨야 합니다. exe는 가장 최근 대화의 폴더에서 시작합니다.
 
 ## 커넥터(MCP)
 [설정과 연결]에서 모델별로 켜고 끕니다. 많이 켤수록 메시지마다 입력 토큰이 늘어납니다.
 기본으로 켜진 것: Claude `research-desk` 논문 검색, Antigravity `semantic-scholar`.
-duet은 `claude`·`agy`의 전역 설정을 바꾸지 않고, 읽기만 합니다.
+Tiebreak은 `claude`·`agy`의 전역 설정을 바꾸지 않고, 읽기만 합니다.
 
 ## Antigravity CLI가 켜지지 않을 때
-`agy --version`이 오류로 끝나면 자동 업데이트가 중간에 끊겨 설치본이 깨졌을 수 있습니다. Antigravity CLI를 다시 설치하세요. duet은 이런 일을 막으려고 agy의 자동 업데이트를 끄고 실행합니다. 업데이트는 `agy update`로 합니다.
+`agy --version`이 오류로 끝나면 자동 업데이트가 중간에 끊겨 설치본이 깨졌을 수 있습니다. Antigravity CLI를 다시 설치하세요. Tiebreak은 이런 일을 막으려고 agy의 자동 업데이트를 끄고 실행합니다. 업데이트는 `agy update`로 합니다.
 
 ## 저장 위치
-`~/.duet/` (환경변수 `DUET_HOME`으로 변경)
+`~/.tiebreak/` (환경변수 `TIEBREAK_HOME`으로 변경). 예전 이름 duet으로 쓰던 `~/.duet`이 있으면 처음 켤 때 이 이름으로 옮깁니다.
 - `conversations/<id>/transcript.jsonl`: 대화 기록 (발언마다 바로 기록)
 - `settings.json`: 모델, 짧게 답하기, 켠 커넥터
 - `window.json`: 창 크기와 위치
@@ -56,6 +56,6 @@ python tests/serve_fake.py   # 가짜 모델로 화면 확인
 설계: `docs/specs/`, 구현 계획: `docs/superpowers/plans/`, CLI 동작 확인 기록: `docs/specs/cli-findings.md`.
 
 ## 포함된 외부 코드
-- `duet/static/PretendardVariable.woff2`: [Pretendard](https://github.com/orioncactus/pretendard), SIL OFL 1.1 (`LICENSE-Pretendard.txt`)
-- `duet/static/marked.umd.js` — [marked](https://github.com/markedjs/marked) 18.4.2, MIT License
-- `duet/static/purify.min.js` — [DOMPurify](https://github.com/cure53/DOMPurify) 3.5.1, Apache-2.0 / MPL-2.0
+- `tiebreak/static/PretendardVariable.woff2`: [Pretendard](https://github.com/orioncactus/pretendard), SIL OFL 1.1 (`LICENSE-Pretendard.txt`)
+- `tiebreak/static/marked.umd.js` — [marked](https://github.com/markedjs/marked) 18.4.2, MIT License
+- `tiebreak/static/purify.min.js` — [DOMPurify](https://github.com/cure53/DOMPurify) 3.5.1, Apache-2.0 / MPL-2.0

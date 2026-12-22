@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from duet.adapters import TOOLS, AgyAdapter, ClaudeAdapter
-from duet.events import parse_claude_line
-from duet.runner import CliSession
-from duet.settings import Settings
+from tiebreak.adapters import TOOLS, AgyAdapter, ClaudeAdapter
+from tiebreak.events import parse_claude_line
+from tiebreak.runner import CliSession
+from tiebreak.settings import Settings
 
 FAKE = [sys.executable, str(Path(__file__).parent / "fake_cli.py")]
 
@@ -130,8 +130,8 @@ def test_close_idle_only_after_limit_and_close_prevents_restart(adapter):
 
 
 def test_claude_cmd(tmp_path, monkeypatch):
-    from duet.connectors import Connector
-    monkeypatch.setattr("duet.connectors.list_connectors",
+    from tiebreak.connectors import Connector
+    monkeypatch.setattr("tiebreak.connectors.list_connectors",
                         lambda model: [Connector("plugin:research-desk:reference-lookup-hosted", "http", "https://x.test/mcp", True)])
     a = ClaudeAdapter(tmp_path, tmp_path, Settings, exe="claude")
     new, old = a.build_cmd(None), a.build_cmd("S1")

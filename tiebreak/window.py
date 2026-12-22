@@ -54,7 +54,7 @@ def run(url: str, home: Path, app) -> None:
     geo = load_geometry(home)
     if not on_some_screen(geo, webview.screens):
         geo = {k: geo[k] for k in ("width", "height")}
-    window = webview.create_window("duet", url, min_size=MIN_SIZE, text_select=True, zoomable=True, **geo)
+    window = webview.create_window("Tiebreak", url, min_size=MIN_SIZE, text_select=True, zoomable=True, **geo)
     app.native = Native(window)
     maximized = False
 
@@ -74,4 +74,4 @@ def run(url: str, home: Path, app) -> None:
     window.events.maximized += on_max
     window.events.restored += on_restore
     window.events.closing += on_closing
-    webview.start(icon=str(Path(__file__).parent / "static" / "duet.ico"))
+    webview.start(icon=str(Path(__file__).parent / "static" / "tiebreak.ico"))

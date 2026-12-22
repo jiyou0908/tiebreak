@@ -3,20 +3,20 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "duet"
+name = "tiebreak"
 version = "0.2.0"
 description = "Claude Code + Antigravity 3-way research chat in a desktop window"
 requires-python = ">=3.10"
 dependencies = ["pywebview>=6.2,<7"]
 
 [project.scripts]
-duet = "duet.__main__:main"
+tiebreak = "tiebreak.__main__:main"
 
 [tool.setuptools]
-packages = ["duet"]
+packages = ["tiebreak"]
 
 [tool.setuptools.package-data]
-duet = ["static/*"]
+tiebreak = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

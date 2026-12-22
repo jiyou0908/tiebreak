@@ -5,8 +5,8 @@ import time
 
 import pytest
 
-from duet.server import make_server
-from duet.settings import Settings
+from tiebreak.server import make_server
+from tiebreak.settings import Settings
 from fakes import FakeAdapter
 
 
@@ -24,7 +24,7 @@ def req(s, method, path, body=None, token="default", headers=None):
     c = http.client.HTTPConnection("127.0.0.1", s["port"], timeout=10)
     h = dict(headers or {})
     if token:
-        h["X-Duet-Token"] = s["token"] if token == "default" else token
+        h["X-Tiebreak-Token"] = s["token"] if token == "default" else token
     data = json.dumps(body).encode() if body is not None else None
     if data:
         h["Content-Type"] = "application/json"
@@ -193,7 +193,7 @@ def test_native_dialogs(srv):
     n = srv["app"].native = Native()
     assert json.loads(req(srv, "POST", "/api/pick-folder", {}).body)["folder"].endswith("/picked")
     assert json.loads(req(srv, "POST", "/api/export", {}).body) == {"saved": True}
-    assert n.saved[0].endswith(".md") and "duet 대화" in n.saved[1]
+    assert n.saved[0].endswith(".md") and "Tiebreak 대화" in n.saved[1]
 
 
 def test_clis_are_warmed_at_the_right_times(srv):

@@ -1,4 +1,6 @@
-# duet 앱 창, 속도, 화면 구현 계획
+# Tiebreak 앱 창, 속도, 화면 구현 계획
+
+> 이 계획은 이름을 바꾸기 전에 썼다. 아래의 `duet/`, `duet.exe`, `DUET_HOME`은 지금의 `tiebreak/`, `tiebreak.exe`, `TIEBREAK_HOME`이다.
 
 **Goal:** 모드 1을 빠르고 보기 좋은 Windows 앱 창으로 만든다.
 

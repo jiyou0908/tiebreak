@@ -1,3 +1,3 @@
-from duet.__main__ import main
+from tiebreak.__main__ import main
 
 main()

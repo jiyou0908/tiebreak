@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from . import NO_WINDOW
-from .settings import duet_home
+from .settings import app_home
 
 _LINE = re.compile(r"^(?P<name>.+?): (?P<detail>.+?) - (?:✔|✘|-|⚠|!)")
 _CACHE: dict[str, tuple[float, list]] = {}
@@ -72,7 +72,7 @@ def parse_agy_mcp_list(text: str) -> list[Connector]:
 
 
 def _cache_file(model: str) -> Path:
-    return duet_home() / "run" / f"connectors-{model}.json"
+    return app_home() / "run" / f"connectors-{model}.json"
 
 
 def list_connectors(model: str) -> list[Connector]:

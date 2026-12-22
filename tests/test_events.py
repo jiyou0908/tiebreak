@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from duet.events import parse_agy_line, parse_claude_line
+from tiebreak.events import parse_agy_line, parse_claude_line
 
 FIX = Path(__file__).parent / "fixtures"
 

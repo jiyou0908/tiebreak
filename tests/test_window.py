@@ -1,9 +1,9 @@
 import json
 from types import SimpleNamespace as Screen
 
-from duet.__main__ import start_folder
-from duet.conversation import Conversation
-from duet.window import DEFAULT, load_geometry, on_some_screen
+from tiebreak.__main__ import start_folder
+from tiebreak.conversation import Conversation
+from tiebreak.window import DEFAULT, load_geometry, on_some_screen
 
 
 def test_geometry_saved_or_default(tmp_path):

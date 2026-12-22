@@ -8,9 +8,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from fakes import FakeAdapter  # noqa: E402
 
-from duet.conversation import Conversation  # noqa: E402
-from duet.events import Event, TurnResult  # noqa: E402
-from duet.server import make_server  # noqa: E402
+from tiebreak.conversation import Conversation  # noqa: E402
+from tiebreak.events import Event, TurnResult  # noqa: E402
+from tiebreak.server import make_server  # noqa: E402
 
 REPLY = """**두께의 제곱에 비례합니다.** 두 배로 하면 네 배가 됩니다.
 
@@ -40,7 +40,7 @@ class Slow(FakeAdapter):
         return TurnResult("ok", REPLY, f"{self.key}-S", {"input_tokens": 1200, "output_tokens": 80})
 
 
-home = Path(tempfile.mkdtemp(prefix="duet-fake-"))
+home = Path(tempfile.mkdtemp(prefix="tiebreak-fake-"))
 turns = int(sys.argv[2]) if len(sys.argv) > 2 else 0
 if turns:
     c = Conversation.create(home, home)

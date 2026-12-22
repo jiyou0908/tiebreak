@@ -1,7 +1,7 @@
 import threading
 
-from duet.conversation import Conversation
-from duet.prompts import instruction, intro
+from tiebreak.conversation import Conversation
+from tiebreak.prompts import instruction, intro
 
 
 def test_user_goes_to_both_model_only_to_other(tmp_path):

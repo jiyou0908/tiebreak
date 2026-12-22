@@ -1,7 +1,7 @@
 """테스트용 가짜 모델 어댑터."""
 import threading
 
-from duet.events import Event, TurnResult
+from tiebreak.events import Event, TurnResult
 
 
 class FakeAdapter:

@@ -142,7 +142,7 @@ class Conversation:
             self._save_meta()
 
     def export_markdown(self) -> str:
-        parts = [f"# duet 대화 {self.id}\n"]
+        parts = [f"# Tiebreak 대화 {self.id}\n"]
         for u in self.utterances:
             head = "사용자" if u.speaker == "user" else f"{NAMES[u.speaker]} ({ROLE_KO[u.role]})"
             note = {"stopped": " — 중단됨", "error": " — 오류"}.get(u.status, "")

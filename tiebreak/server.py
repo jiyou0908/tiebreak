@@ -158,7 +158,7 @@ def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: 
             origin = self.headers.get("Origin")
             if origin and origin != f"http://127.0.0.1:{self.server.server_address[1]}":
                 return False
-            given = self.headers.get("X-Duet-Token") or parse_qs(url.query).get("t", [""])[0]
+            given = self.headers.get("X-Tiebreak-Token") or parse_qs(url.query).get("t", [""])[0]
             return hmac.compare_digest(given.encode(), token.encode())
 
         def _json_body(self):
@@ -196,7 +196,7 @@ def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: 
             if url.path == "/api/export":
                 conv = app.orch.conv
                 return self._send(200, conv.export_markdown().encode("utf-8"), "text/markdown; charset=utf-8",
-                                  {"Content-Disposition": f'attachment; filename="duet-{conv.id}.md"'})
+                                  {"Content-Disposition": f'attachment; filename="tiebreak-{conv.id}.md"'})
             return self._send(404, {"error": "not found"})
 
         def do_POST(self):
@@ -228,7 +228,7 @@ def make_server(home: Path, cwd: Path, adapters: dict[str, ModelAdapter], port: 
                     return self._send(200, {"folder": app.native.pick_folder(str(app.orch.conv.cwd))})
                 if url.path == "/api/export":
                     conv = app.orch.conv
-                    return self._send(200, {"saved": app.native.save_text(f"duet-{conv.id}.md", conv.export_markdown())})
+                    return self._send(200, {"saved": app.native.save_text(f"tiebreak-{conv.id}.md", conv.export_markdown())})
                 if url.path == "/api/new":
                     if app.orch.busy:
                         raise Busy()

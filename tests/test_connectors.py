@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from duet.connectors import (Connector, agy_mcp_servers, claude_mcp_config_file, parse_agy_mcp_list,
+from tiebreak.connectors import (Connector, agy_mcp_servers, claude_mcp_config_file, parse_agy_mcp_list,
                              parse_claude_mcp_list)
 
 FIX = Path(__file__).parent / "fixtures"
@@ -50,8 +50,8 @@ def test_agy_servers_copied_from_user_config(tmp_path):
 def test_list_uses_saved_copy_and_refreshes_behind(tmp_path, monkeypatch):
     import time
 
-    from duet import connectors
-    monkeypatch.setenv("DUET_HOME", str(tmp_path))
+    from tiebreak import connectors
+    monkeypatch.setenv("TIEBREAK_HOME", str(tmp_path))
     monkeypatch.setattr(connectors, "_CACHE", {})
     refreshed = []
     monkeypatch.setattr(connectors, "_refresh", lambda m: refreshed.append(m) or [])

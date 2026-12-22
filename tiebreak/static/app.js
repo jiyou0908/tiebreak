@@ -13,7 +13,7 @@ let seq = 0, ready = false, buffer = [], shown = new Set();
 const live = {};  // 모델 → 지금 오고 있는 답 { box, text, since, done: 다 그린 글자 수, nodes: 다 그린 요소 수 }
 
 async function api(path, body) {
-  const headers = { "X-Duet-Token": TOKEN };
+  const headers = { "X-Tiebreak-Token": TOKEN };
   const r = await fetch(path, body === undefined ? { headers }
     : { method: "POST", body: JSON.stringify(body), headers: { ...headers, "Content-Type": "application/json" } });
   const data = (r.headers.get("Content-Type") || "").includes("json") ? await r.json() : await r.text();
@@ -425,11 +425,11 @@ $("export").onclick = async () => {
     if (state.native) { await api("/api/export", {}); return; }
     const a = el("a");
     a.href = URL.createObjectURL(new Blob([await api("/api/export")], { type: "text/markdown" }));
-    a.download = `duet-${state.conversation.id}.md`;
+    a.download = `tiebreak-${state.conversation.id}.md`;
     a.click();
     URL.revokeObjectURL(a.href);
   } catch (e) { $("settings").close(); notify(`내보내지 못했습니다: ${e.message}`); }
 };
 
-if (!TOKEN) log.append(el("p", "err", "주소에 접속 토큰이 없습니다. duet을 다시 실행해 열린 창을 쓰세요."));
+if (!TOKEN) log.append(el("p", "err", "주소에 접속 토큰이 없습니다. Tiebreak을 다시 실행해 열린 창을 쓰세요."));
 else connect();
