@@ -47,10 +47,10 @@
 - 2026-12-16 **[사용자]** 모드 1 설계 v3 확정.
 - 2026-12-16 구현 계획 작성: [superpowers/plans/2026-12-16-mode1-research-chat.md](superpowers/plans/2026-12-16-mode1-research-chat.md) — 검토·실행 방식 선택 대기.
 
-- 2026-12-16 **[사용자]** 직접 구현(Native) 선택, GitHub 공개 리포 생성: https://github.com/jiyou0908/duet
+- 2026-12-16 **[사용자]** 직접 구현(Native) 선택, GitHub 공개 리포 생성: https://github.com/jiyou0908/tiebreak (당시 이름 `duet`)
 - 2026-12-16 모드 1 구현 완료. 최종 검토에서 나온 문제 9개 수정(특히 Claude 비대화형 모드에서 웹 검색·커넥터가 자동 거부되던 문제). 확인 기록: specs/cli-findings.md
 
-- 2026-12-22 **[사용자]** 앱 이름을 duet에서 Tiebreak으로 바꾸고, 모드 2는 계획에서 뺀다. 예전 저장 폴더는 처음 켤 때 자동으로 옮긴다. GitHub 저장소 이름은 아직 `duet`.
+- 2026-12-22 **[사용자]** 앱 이름을 duet에서 Tiebreak으로 바꾸고, 모드 2는 계획에서 뺀다. 예전 저장 폴더는 처음 켤 때 자동으로 옮긴다. GitHub 저장소 이름도 `tiebreak`으로 바꿈.
 
 ## 미뤄 둔 작은 문제
 - Windows에서 Claude로 보내는 줄바꿈이 \r\n으로 바뀜(모델에는 영향 없음)
@@ -59,4 +59,4 @@
 - 사용자의 전역 CLAUDE.md가 Claude 호출에 계속 실림(호출당 약 1~2천 토큰)
 
 ## 열린 결정
-- GitHub 저장소 이름을 바꿀지.
+- 없음.
