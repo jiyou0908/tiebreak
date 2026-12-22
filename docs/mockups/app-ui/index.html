@@ -9,19 +9,19 @@
 @font-face { font-family: Pretendard; src: url(PretendardVariable.woff2) format("woff2"); font-weight: 45 920; }
 :root {
   color-scheme: light;
-  --paper:#f4f5f6; --surface:#fff; --ink:#15191e; --fill:#e8eaed; --muted:#5c6570; --faint:#b9c0c8; --line:#e1e4e8;
+  --main:#fff; --side:#f4f5f6; --surface:#fff; --ink:#15191e; --fill:#e8eaed; --muted:#5c6570; --faint:#b9c0c8; --line:#e1e4e8;
   --accent:#0a62d0; --accent-fill:#0a62d0; --red:#e0383e; --red-ink:#c22f35; --yellow:#f5b800; --yellow-ink:#8a6500;
   --claude:#a3896b; --gemini:#6b8fb8; --thumb:#fff;
 }
 @media (prefers-color-scheme: dark) { :root {
   color-scheme: dark;
-  --paper:#0f1216; --surface:#161a1f; --ink:#eef1f4; --fill:#20252c; --muted:#99a3ae; --faint:#4a525c; --line:#272d35;
+  --main:#0f1216; --side:#161a1f; --surface:#161a1f; --ink:#eef1f4; --fill:#20252c; --muted:#99a3ae; --faint:#4a525c; --line:#272d35;
   --accent:#4a92f7; --accent-fill:#1f6fe6; --red:#f0545a; --red-ink:#ff8287; --yellow:#f7c23a; --yellow-ink:#f7c23a; --thumb:#39414b;
 } }
 :root { --soft: color-mix(in oklab, var(--accent) 10%, transparent); }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
-body { margin:0; height:100vh; display:grid; grid-template-columns:232px minmax(0,1fr); background:var(--paper); color:var(--ink);
+body { margin:0; height:100vh; display:grid; grid-template-columns:232px minmax(0,1fr); background:var(--main); color:var(--ink);
   font:400 14px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif; word-break:keep-all; overflow-wrap:anywhere; caret-color:var(--accent); }
 button, textarea { font:inherit; color:inherit; }
 button { border:0; background:none; cursor:pointer; }
@@ -29,7 +29,7 @@ button { border:0; background:none; cursor:pointer; }
 svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none; }
 
 /* 사이드바 */
-.side { background:var(--surface); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; padding:16px 10px 10px; }
+.side { background:var(--side); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; padding:16px 10px 10px; }
 .brand { display:flex; align-items:center; gap:9px; padding:0 8px 16px; font-size:16px; font-weight:700; letter-spacing:-.02em; }
 .mark { display:grid; grid-template-columns:1fr 1fr; gap:3px; width:24px; height:24px; padding:5px; border-radius:7px; background:var(--ink); }
 .mark i { border-radius:2px; background:var(--claude); } .mark i + i { background:var(--gemini); }
@@ -127,7 +127,7 @@ svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6;
 <main class="main">
   <div class="heads">
     <div class="head"><i class="dot"></i><h2>Claude</h2><button class="pick right">Opus, 보통<svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button></div>
-    <div class="head"><i class="dot g"></i><h2>Gemini</h2><button class="pick right">Neon, 보통<svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button></div>
+    <div class="head"><i class="dot g"></i><h2>Antigravity</h2><button class="pick right">Neon, 보통<svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button></div>
   </div>
 
   <div class="log">
@@ -143,7 +143,7 @@ svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6;
           </div>
         </article>
         <article class="cell">
-          <div class="state"><span class="name">Gemini</span>검토<span class="use">입력 9,102 / 출력 310</span></div>
+          <div class="state"><span class="name">Antigravity</span>검토<span class="use">입력 9,102 / 출력 310</span></div>
           <div class="prose">
             <p>제곱 관계에는 동의합니다. 다만 <strong>L을 무엇으로 잡는지</strong>가 빠졌습니다.</p>
             <ul><li>다공성 전극이면 겉보기 두께보다 실제 확산 경로가 깁니다.</li><li>입자 내부 확산이 지배적이면 L은 전극 두께가 아니라 입자 반지름입니다.</li></ul>
@@ -164,7 +164,7 @@ svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6;
           </div>
         </article>
         <article class="cell">
-          <div class="state busy" id="live"><span class="name">Gemini</span><i class="light"></i><span>검토 중, <span id="sec">6</span>초</span></div>
+          <div class="state busy" id="live"><span class="name">Antigravity</span><i class="light"></i><span>검토 중, <span id="sec">6</span>초</span></div>
           <div class="tool"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3"/></svg>Semantic Scholar에서 자료를 찾는 중</div>
           <div class="prose"><p>실험 설계는 타당합니다. 두께를 바꿀 때 <strong>공극률이 함께 변하지 않는지</strong> 먼저 확인해야<span class="cursor"></span></p></div>
         </article>
@@ -178,7 +178,7 @@ svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6;
       <textarea id="input" aria-label="메시지" placeholder="두 모델에게 물어보기"></textarea>
       <div class="bar">
         <div class="seg" id="mode"><button aria-pressed="true">하나가 답변</button><button aria-pressed="false">함께 답변</button></div>
-        <div class="seg" id="who" aria-label="답변할 모델"><button aria-pressed="true">Claude</button><button aria-pressed="false">Gemini</button></div>
+        <div class="seg" id="who" aria-label="답변할 모델"><button aria-pressed="true">Claude</button><button aria-pressed="false">Antigravity</button></div>
         <button class="pill" id="rebut" disabled>서로 반론</button>
         <button class="pill right"><svg viewBox="0 0 16 16"><rect x="4.5" y="4.5" width="7" height="7" rx="1.2"/></svg>중지</button>
         <button class="pill go" id="send">보내기</button>
